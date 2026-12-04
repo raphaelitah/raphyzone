@@ -68,7 +68,7 @@ export default function Workouts() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [creatingWorkout, setCreatingWorkout] = useState(false);
   const [addingToPlan, setAddingToPlan] = useState(null);
-  const [wForm, setWForm] = useState({ name: '', difficulty: '', workout_category: '', est_duration_min: '', description: '', notes: '', is_free: false });
+  const [wForm, setWForm] = useState({ name: '', difficulty: '', workout_category: '', est_duration_min: '', time_cap_min: '', description: '', notes: '', is_free: false });
   const [showWorkoutEdit, setShowWorkoutEdit] = useState(false);
   const [savingWorkout, setSavingWorkout] = useState(false);
   const [deletingBlock, setDeletingBlock] = useState(null);
@@ -269,6 +269,7 @@ export default function Workouts() {
         difficulty: selected.difficulty || '',
         workout_category: selected.workout_category || '',
         est_duration_min: selected.est_duration_min?.toString() || '',
+        time_cap_min: selected.time_cap_sec ? String(Math.round(selected.time_cap_sec / 60)) : '',
         description: selected.description || '',
         notes: selected.notes || '',
         is_free: !!selected.is_free,
@@ -387,6 +388,7 @@ export default function Workouts() {
         difficulty: wForm.difficulty || null,
         workout_category: wForm.workout_category || null,
         est_duration_min: wForm.est_duration_min ? parseInt(wForm.est_duration_min, 10) : null,
+        time_cap_sec: wForm.time_cap_min ? parseInt(wForm.time_cap_min, 10) * 60 : null,
         description: wForm.description || null,
         notes: wForm.notes || null,
         is_free: !!wForm.is_free,
@@ -663,6 +665,7 @@ export default function Workouts() {
                 <div className="flex flex-wrap gap-2 text-xs">
                   <Tag>{WORKOUT_DIFFICULTY_META[selected.difficulty]?.label}</Tag>
                   <Tag>{getDuration(selected)} min</Tag>
+                  {selected.time_cap_sec > 0 && <Tag>{Math.round(selected.time_cap_sec / 60)} min cap</Tag>}
                   {isRunningWorkout(selected) && (
                     <Tag className="flex items-center gap-1 bg-brand/10 text-brand"><Footprints className="h-3 w-3" /> Running</Tag>
                   )}
@@ -712,6 +715,10 @@ export default function Workouts() {
                         <div>
                           <Label>Duration (min)</Label>
                           <Input type="number" value={wForm.est_duration_min} onChange={(e) => setWForm({ ...wForm, est_duration_min: e.target.value })} className="mt-1" />
+                        </div>
+                        <div>
+                          <Label>Time cap (min, whole workout)</Label>
+                          <Input type="number" min="1" value={wForm.time_cap_min} onChange={(e) => setWForm({ ...wForm, time_cap_min: e.target.value })} className="mt-1" />
                         </div>
                         <div>
                           <Label>Description</Label>

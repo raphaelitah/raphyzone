@@ -96,6 +96,7 @@ export default function WorkoutDetailSheet({ workout, open, onOpenChange, contex
           <div className="flex flex-wrap gap-2 text-xs">
             <Tag>{WORKOUT_DIFFICULTY_META[workout.difficulty]?.label}</Tag>
             <Tag>{duration} min</Tag>
+            {workout.time_cap_sec > 0 && <Tag>{Math.round(workout.time_cap_sec / 60)} min cap</Tag>}
             <Tag className="capitalize">{workout.workout_category}</Tag>
           </div>
 
