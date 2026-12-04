@@ -122,6 +122,16 @@ export function roundToFive(minutes) {
   return Math.round(minutes / 5) * 5;
 }
 
+// Minutes to show for a workout. A workout-level time cap is the exact duration
+// (the workout ends at the cap), so it takes precedence over the authored estimate,
+// which is rounded to the nearest 5.
+export function workoutMinutes(workout) {
+  if (!workout) return 0;
+  const cap = Number(workout.time_cap_sec);
+  if (cap > 0) return Math.round(cap / 60);
+  return roundToFive(workout.est_duration_min);
+}
+
 export function isEMOMBlock(block) {
   const type = (block.block_type || '').toLowerCase();
   const format = (block.workout_format || '').toLowerCase();

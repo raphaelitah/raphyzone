@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Play, Calendar, CalendarClock, Flame, Trophy, Sparkles, ChevronRight, CheckCircle2, Dumbbell, Clock, Route, Moon, RefreshCw, ArrowLeftRight, Loader2, Plus, Trash2 } from 'lucide-react';
 import { mondayOf, fmtISO, fmtDate, parseDate, sameDay } from '@/lib/fitness';
 import { formatWeight } from '@/lib/units';
-import { buildBlocksByWorkout, buildBlockExercisesByBlock, countWorkoutExercises, roundToFive } from '@/lib/workoutStructure';
+import { buildBlocksByWorkout, buildBlockExercisesByBlock, countWorkoutExercises, workoutMinutes } from '@/lib/workoutStructure';
 import { cn } from '@/lib/utils';
 import WorkoutDetailSheet from '@/components/WorkoutDetailSheet';
 import SessionDetailSheet from '@/components/SessionDetailSheet';
@@ -183,7 +183,7 @@ export default function Home() {
         workout_id: w.id,
         workout_name: w.name,
         format_label: w.format_label || w.workout_format || '',
-        est_duration_min: w.est_duration_min || w.duration_minutes || null,
+        est_duration_min: w.time_cap_sec > 0 ? Math.round(w.time_cap_sec / 60) : (w.est_duration_min || w.duration_minutes || null),
         reason: 'Optional guided conditioning session',
       }));
   })();
@@ -648,7 +648,7 @@ export default function Home() {
           </div>
           <div className="flex items-center justify-between mt-3">
             <div className="flex items-center gap-4 text-xs text-muted-foreground min-w-0">
-              <span className="flex items-center gap-1 shrink-0"><Clock className="h-3.5 w-3.5" />{roundToFive(wo?.est_duration_min) || '~45'} min</span>
+              <span className="flex items-center gap-1 shrink-0"><Clock className="h-3.5 w-3.5" />{workoutMinutes(wo) || '~45'} min</span>
               <span className="flex items-center gap-1 shrink-0"><Dumbbell className="h-3.5 w-3.5" />{exCount} {exCount === 1 ? 'Exercise' : 'Exercises'}</span>
               {wo?.workout_category && <span className="capitalize truncate">{wo.workout_category}</span>}
             </div>
@@ -689,7 +689,7 @@ export default function Home() {
             <div className="bg-brand p-5 text-brand-foreground">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium uppercase tracking-wide opacity-80">{todayWorkoutSlot.slot_type === 'activity' ? "Today's activity" : "Today's workout"}</span>
-                <span className="text-xs opacity-80">{roundToFive(todayWorkout?.est_duration_min) || '~45'} min</span>
+                <span className="text-xs opacity-80">{workoutMinutes(todayWorkout) || '~45'} min</span>
               </div>
               <h2 className="text-xl font-semibold mt-1.5">{todayWorkout?.name || todayWorkoutSlot.workout_name}</h2>
               {todayWorkoutSlot.slot_type === 'activity' && (

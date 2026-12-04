@@ -1661,6 +1661,11 @@ export default function WorkoutExecution() {
             <div className="flex items-center gap-1 text-xs font-semibold text-muted-foreground tabular-nums">
               <Clock className="h-3.5 w-3.5" />
               {formatDuration(totalElapsed)}
+              {workout.time_cap_sec > 0 && (
+                <span className={totalElapsed >= workout.time_cap_sec ? 'text-destructive' : totalElapsed >= workout.time_cap_sec - 300 ? 'text-amber-600' : ''}>
+                  / {formatDuration(workout.time_cap_sec)}
+                </span>
+              )}
             </div>
           ) : (
             <button onClick={startTimer} className="flex items-center gap-1 text-xs font-semibold text-brand tabular-nums">

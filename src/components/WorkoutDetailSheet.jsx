@@ -13,7 +13,7 @@ import {
   buildBlocksByWorkout,
   buildBlockExercisesByBlock,
   buildSetsByBlockExercise,
-  roundToFive,
+  workoutMinutes,
   isEMOMBlock,
   isAMRAPBlock,
   getWorkoutMetaLine,
@@ -65,7 +65,7 @@ export default function WorkoutDetailSheet({ workout, open, onOpenChange, contex
   if (!workout) return null;
 
   const blocks = blocksByWorkout[workout.workout_id] || [];
-  const duration = roundToFive(workout.est_duration_min);
+  const duration = workoutMinutes(workout);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -95,8 +95,7 @@ export default function WorkoutDetailSheet({ workout, open, onOpenChange, contex
           </p>
           <div className="flex flex-wrap gap-2 text-xs">
             <Tag>{WORKOUT_DIFFICULTY_META[workout.difficulty]?.label}</Tag>
-            <Tag>{duration} min</Tag>
-            {workout.time_cap_sec > 0 && <Tag>{Math.round(workout.time_cap_sec / 60)} min cap</Tag>}
+            <Tag>{duration} min{workout.time_cap_sec > 0 ? ' cap' : ''}</Tag>
             <Tag className="capitalize">{workout.workout_category}</Tag>
           </div>
 

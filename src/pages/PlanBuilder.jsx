@@ -542,7 +542,7 @@ export default function PlanBuilder() {
         workout_id: w.id,
         workout_name: w.name,
         format_label: w.format_label || w.workout_format || '',
-        est_duration_min: w.est_duration_min || w.duration_minutes || null,
+        est_duration_min: w.time_cap_sec > 0 ? Math.round(w.time_cap_sec / 60) : (w.est_duration_min || w.duration_minutes || null),
         reason: 'Optional guided conditioning session',
       }));
   })();

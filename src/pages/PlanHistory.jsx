@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { Card } from '@/components/ui/card';
 import { ChevronLeft, ChevronRight, CheckCircle2, Clock, Dumbbell, Route, Moon, CalendarDays } from 'lucide-react';
 import { mondayOf, nextMonday, fmtISO, fmtDate, parseDate, sameDay } from '@/lib/fitness';
-import { buildBlocksByWorkout, buildBlockExercisesByBlock, countWorkoutExercises, roundToFive } from '@/lib/workoutStructure';
+import { buildBlocksByWorkout, buildBlockExercisesByBlock, countWorkoutExercises, workoutMinutes } from '@/lib/workoutStructure';
 import { cn } from '@/lib/utils';
 import WorkoutDetailSheet from '@/components/WorkoutDetailSheet';
 import SessionDetailSheet from '@/components/SessionDetailSheet';
@@ -174,7 +174,7 @@ export default function PlanHistory() {
                   </div>
                   <div className="flex items-center justify-between mt-3">
                     <div className="flex items-center gap-4 text-xs text-muted-foreground min-w-0">
-                      <span className="flex items-center gap-1 shrink-0"><Clock className="h-3.5 w-3.5" />{roundToFive(wo?.est_duration_min) || '~45'} min</span>
+                      <span className="flex items-center gap-1 shrink-0"><Clock className="h-3.5 w-3.5" />{workoutMinutes(wo) || '~45'} min</span>
                       <span className="flex items-center gap-1 shrink-0"><Dumbbell className="h-3.5 w-3.5" />{exCount} {exCount === 1 ? 'Exercise' : 'Exercises'}</span>
                       {wo?.workout_category && <span className="capitalize truncate">{wo.workout_category}</span>}
                     </div>

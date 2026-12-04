@@ -16,6 +16,7 @@ import {
   buildFlatExerciseList,
   getWorkoutMetaLine,
   roundToFive,
+  workoutMinutes,
   getLadderSequence,
   isLadderBlock,
   getLadderRounds,
@@ -393,5 +394,17 @@ describe('parsePrescribedDistanceKm', () => {
     expect(parsePrescribedDistanceKm('400', 'distance')).toBe(0.4);
     expect(parsePrescribedDistanceKm('400', 'reps')).toBeNull();
     expect(parsePrescribedDistanceKm('', 'distance')).toBeNull();
+  });
+});
+
+describe('workoutMinutes', () => {
+  it('uses the workout time cap exactly when set', () => {
+    expect(workoutMinutes({ time_cap_sec: 2160, est_duration_min: 45 })).toBe(36);
+    expect(workoutMinutes({ time_cap_sec: 3000, est_duration_min: null })).toBe(50);
+  });
+  it('falls back to the estimate rounded to 5 without a cap', () => {
+    expect(workoutMinutes({ time_cap_sec: null, est_duration_min: 32 })).toBe(30);
+    expect(workoutMinutes({ est_duration_min: 0 })).toBe(0);
+    expect(workoutMinutes(null)).toBe(0);
   });
 });

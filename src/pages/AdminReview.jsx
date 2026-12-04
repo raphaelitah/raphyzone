@@ -179,7 +179,7 @@ export default function AdminReview() {
                 <div className="flex flex-wrap gap-1.5 text-xs mb-3">
                   {w.workout_category && <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground">{w.workout_category}</span>}
                   {w.difficulty && <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground capitalize">{w.difficulty}</span>}
-                  {w.est_duration_min && <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground">{w.est_duration_min} min</span>}
+                  {(w.time_cap_sec > 0 || w.est_duration_min) && <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground">{w.time_cap_sec > 0 ? Math.round(w.time_cap_sec / 60) : w.est_duration_min} min</span>}
                 </div>
                 {w.similarity_score != null && (
                   <div className="rounded-xl bg-brand/5 border border-brand/20 px-3 py-2 mb-3">

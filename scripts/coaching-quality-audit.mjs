@@ -118,7 +118,7 @@ async function fetchAll(table, select, filters = (q) => q) {
 
 async function main() {
   const [workouts, userCopies, blocks, blockExercises, exercises, profiles, plans] = await Promise.all([
-    fetchAll('workouts', 'id, workout_id, name, status, est_duration_min, duration_minutes, created_date', (q) => q.eq('status', 'approved')),
+    fetchAll('workouts', 'id, workout_id, name, status, est_duration_min, duration_minutes, time_cap_sec, created_date', (q) => q.eq('status', 'approved')),
     // Athlete-owned copies ("Customize" / "Save a copy" → private, owner_id set).
     // The athlete chose that layout themselves, so coaching-style checks skip them.
     fetchAll('workouts', 'workout_id', (q) => q.not('owner_id', 'is', null)),
@@ -375,6 +375,8 @@ async function main() {
     // include (declared 45-90 min vs ~29-60 estimated).
     'W-PULLHEAVY-1794398400000', 'W-PULLHEAVYNM-1794402000000', 'W-PULLVOLUME-1794405600000', 'W-PUSH-CHEST-TRI-LONG-1794830400000']);
   for (const w of workouts) {
+    // A workout-level time cap is the exact duration, so there's nothing to cross-check.
+    if (w.time_cap_sec > 0) continue;
     const declaredMin = w.est_duration_min ?? w.duration_minutes;
     if (declaredMin == null) continue;
     if (w.created_date && TRUSTED_DURATION_BATCH_EPOCHS_MS.has(new Date(w.created_date).getTime())) continue;

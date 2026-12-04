@@ -46,7 +46,7 @@ export async function loadCatalog(supabase) {
       }));
     return {
       ...w,
-      minutes: Number(w.duration_minutes ?? w.est_duration_min) || null,
+      minutes: (w.time_cap_sec > 0 ? Math.round(w.time_cap_sec / 60) : Number(w.duration_minutes ?? w.est_duration_min)) || null,
       equipmentTokens: workoutEquipmentTokens(w, blocksOut),
       blocks: blocksOut,
     };

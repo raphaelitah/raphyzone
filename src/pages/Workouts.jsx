@@ -15,7 +15,7 @@ import {
   buildBlocksByWorkout,
   buildBlockExercisesByBlock,
   countWorkoutExercises,
-  roundToFive,
+  workoutMinutes,
   isEMOMBlock,
   isAMRAPBlock,
   getWorkoutMetaLine,
@@ -370,7 +370,7 @@ export default function Workouts() {
   };
 
   const getExerciseCount = (w) => countWorkoutExercises(w, blocksByWorkout, blockExercisesByBlock);
-  const getDuration = (w) => roundToFive(w.est_duration_min);
+  const getDuration = (w) => workoutMinutes(w);
 
   const handleMoveBlock = async (block, direction) => {
     const workoutBlocks = blocksByWorkout[selected.workout_id] || [];
@@ -387,7 +387,7 @@ export default function Workouts() {
         name: wForm.name,
         difficulty: wForm.difficulty || null,
         workout_category: wForm.workout_category || null,
-        est_duration_min: wForm.est_duration_min ? parseInt(wForm.est_duration_min, 10) : null,
+        est_duration_min: wForm.time_cap_min ? parseInt(wForm.time_cap_min, 10) : (wForm.est_duration_min ? parseInt(wForm.est_duration_min, 10) : null),
         time_cap_sec: wForm.time_cap_min ? parseInt(wForm.time_cap_min, 10) * 60 : null,
         description: wForm.description || null,
         notes: wForm.notes || null,
@@ -664,8 +664,7 @@ export default function Workouts() {
               <div className="px-5 pb-8 space-y-4">
                 <div className="flex flex-wrap gap-2 text-xs">
                   <Tag>{WORKOUT_DIFFICULTY_META[selected.difficulty]?.label}</Tag>
-                  <Tag>{getDuration(selected)} min</Tag>
-                  {selected.time_cap_sec > 0 && <Tag>{Math.round(selected.time_cap_sec / 60)} min cap</Tag>}
+                  <Tag>{getDuration(selected)} min{selected.time_cap_sec > 0 ? ' cap' : ''}</Tag>
                   {isRunningWorkout(selected) && (
                     <Tag className="flex items-center gap-1 bg-brand/10 text-brand"><Footprints className="h-3 w-3" /> Running</Tag>
                   )}

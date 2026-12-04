@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Search, Loader2, Clock, X } from 'lucide-react';
-import { roundToFive } from '@/lib/workoutStructure';
+import { workoutMinutes } from '@/lib/workoutStructure';
 import { isRunningWorkout, WORKOUT_FORMATS, workoutFormatMatches } from '@/lib/fitness';
 import WorkoutFilters from '@/components/WorkoutFilters';
 import WorkoutDetailSheet from '@/components/WorkoutDetailSheet';
@@ -193,7 +193,7 @@ export default function WorkoutSearchSheet({ open, onOpenChange, onPick, dayLabe
                       <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground capitalize shrink-0">{w.workout_category}</span>
                     </div>
                     <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{roundToFive(w.est_duration_min) || '~45'} min</span>
+                      <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{workoutMinutes(w) || '~45'} min</span>
                       <span className="capitalize">{w.goal}</span>
                     </div>
                   </button>
