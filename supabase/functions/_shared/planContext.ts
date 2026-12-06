@@ -8,6 +8,12 @@ const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 
 export { WEEK_DAYS };
 
+// WEEK_DAYS rotated to begin on the athlete's week_start_day (default Monday).
+export function orderedWeekDays(start?: string) {
+  const i = Math.max(0, WEEK_DAYS.indexOf(start || 'Monday'));
+  return [...WEEK_DAYS.slice(i), ...WEEK_DAYS.slice(0, i)];
+}
+
 // Compute the deterministic per-day slot structure from the profile.
 // Desired-activity days => 'activity' (strict). Non-training days => 'rest' (strict).
 // Remaining training days => 'strength'. The AI may only downgrade strength -> rest for context.
@@ -17,7 +23,7 @@ export function computeBaseSlots(profile: any) {
     if (a.day) desiredByDay[a.day] = a.activity || 'Activity';
   });
   const trainingDays = profile?.training_days?.length ? profile.training_days : WEEK_DAYS.slice(0, 3);
-  return WEEK_DAYS.map((day) => {
+  return orderedWeekDays(profile?.week_start_day).map((day) => {
     if (desiredByDay[day]) return { day, slot_type: 'activity', activity: desiredByDay[day] };
     if (trainingDays.includes(day)) return { day, slot_type: 'train' };
     return { day, slot_type: 'rest' };

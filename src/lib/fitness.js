@@ -240,8 +240,29 @@ export function workoutFormatMatches(workoutFormat, targetValue) {
   return workoutFormat === targetValue;
 }
 
+// The athlete's chosen first day of the week (profile.week_start_day, default Monday).
+// Layout sets it once the profile loads and ProfileEditor updates it on save, so every
+// week calculation below follows it without each caller having to pass it in.
+let weekStartDay = 'Monday';
+
+export function setWeekStartDay(day) {
+  weekStartDay = WEEK_DAYS.includes(day) ? day : 'Monday';
+}
+
+export function getWeekStartDay() {
+  return weekStartDay;
+}
+
+// WEEK_DAYS rotated so it begins on `start` (e.g. Sunday -> Sunday..Saturday).
+export function orderedWeekDays(start = weekStartDay) {
+  const i = Math.max(0, WEEK_DAYS.indexOf(start));
+  return [...WEEK_DAYS.slice(i), ...WEEK_DAYS.slice(0, i)];
+}
+
+// Despite the legacy name, this returns the first day of the week per the athlete's setting.
 export function mondayOf(date = new Date()) {
-  return startOfWeek(date, { weekStartsOn: 1 });
+  // date-fns weekStartsOn: 0 = Sunday ... 6 = Saturday; WEEK_DAYS index 0 = Monday.
+  return startOfWeek(date, { weekStartsOn: /** @type {0|1|2|3|4|5|6} */ ((WEEK_DAYS.indexOf(weekStartDay) + 1) % 7) });
 }
 
 export function nextMonday(date = new Date()) {

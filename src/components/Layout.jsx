@@ -7,6 +7,7 @@ import ActiveWorkoutBanner from '@/components/ActiveWorkoutBanner';
 import UpgradeSheet from '@/components/UpgradeSheet';
 import { useEntitlement } from '@/hooks/useEntitlement';
 import { onShowUpgrade } from '@/lib/entitlements';
+import { setWeekStartDay } from '@/lib/fitness';
 import { toast } from '@/components/ui/use-toast';
 
 export default function Layout() {
@@ -44,6 +45,7 @@ export default function Layout() {
           .from('athlete_profiles')
           .select('*')
           .eq('user_id', user.id);
+        setWeekStartDay(profiles?.[0]?.week_start_day);
         if (active) setProfile(profiles?.[0] || null);
       } catch { /* ignore */ }
       if (active) setLoading(false);

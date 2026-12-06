@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Check, ChevronRight, ChevronLeft, Dumbbell } from 'lucide-react';
-import { GOALS, EXPERIENCE_LEVELS, EQUIPMENT_OPTIONS, EQUIPMENT_PROFILE_OPTIONS, ALL_EQUIPMENT, CALIBRATION_PATTERNS, WEEK_DAYS, fmtISO } from '@/lib/fitness';
+import { GOALS, EXPERIENCE_LEVELS, EQUIPMENT_OPTIONS, EQUIPMENT_PROFILE_OPTIONS, ALL_EQUIPMENT, CALIBRATION_PATTERNS, WEEK_DAYS, orderedWeekDays, setWeekStartDay, fmtISO } from '@/lib/fitness';
 import { inputToKg } from '@/lib/units';
 import { cn } from '@/lib/utils';
 
@@ -23,6 +23,7 @@ export default function Onboarding() {
     equipment_profile: 'custom',
     available_equipment: [],
     training_days: [],
+    week_start_day: 'Monday',
     strength_known: false,
     answers: Object.fromEntries(CALIBRATION_PATTERNS.map((p) => [p.key, { exercise: '', weight: '' }])),
   });
@@ -71,6 +72,7 @@ export default function Onboarding() {
         equipment_profile: data.equipment_profile,
         available_equipment: data.equipment_profile === 'full_gym' ? ALL_EQUIPMENT : data.available_equipment,
         training_days: data.training_days,
+        week_start_day: data.week_start_day,
         available_training_days: data.training_days.length,
         strength_known: calibration.length > 0,
         strength_calibration: calibration,
@@ -89,6 +91,7 @@ export default function Onboarding() {
         const { error: insertError } = await supabase.from('athlete_profiles').insert(payload);
         if (insertError) throw insertError;
       }
+      setWeekStartDay(data.week_start_day);
       navigate('/');
     } catch (e) {
       setError(e?.message || 'Could not save your profile. Please try again.');
@@ -158,8 +161,15 @@ export default function Onboarding() {
         )}
         {step === 3 && (
           <StepWrap title="Which days can you train?" subtitle="Pick the days you're usually free to lift.">
-            <div className="grid grid-cols-2 gap-2.5">
+            <p className="text-sm font-medium">Your week starts on</p>
+            <div className="grid grid-cols-4 gap-2" data-testid="week-start-options">
               {WEEK_DAYS.map((d) => (
+                <button key={d} onClick={() => setData((x) => ({ ...x, week_start_day: d }))} className={cn('rounded-xl border px-2 py-2.5 text-sm font-medium transition-all', data.week_start_day === d ? 'border-brand bg-brand/5 text-brand' : 'border-border')}>{d.slice(0, 3)}</button>
+              ))}
+            </div>
+            <p className="text-sm font-medium pt-2">Training days</p>
+            <div className="grid grid-cols-2 gap-2.5">
+              {orderedWeekDays(data.week_start_day).map((d) => (
                 <button key={d} onClick={() => toggle('training_days', d)} className={cn('rounded-xl border px-3 py-3 text-sm font-medium transition-all', data.training_days.includes(d) ? 'border-brand bg-brand/5 text-brand' : 'border-border')}>
                   <div className="flex items-center justify-between">
                     <span>{d.slice(0, 3)}</span>

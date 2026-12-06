@@ -54,9 +54,12 @@ test.describe('Onboarding', () => {
 
     // Step 4: Schedule
     await expect(page.getByText(/^Step 4 of 5$/)).toBeVisible();
-    await page.getByRole('button', { name: /^mon$/i }).click();
-    await page.getByRole('button', { name: /^wed$/i }).click();
-    await page.getByRole('button', { name: /^fri$/i }).click();
+    // Week start picker is the first group; choose Sunday, then the training days
+    // (rendered after it, starting from Sunday, so Mon/Wed/Fri are the last matches).
+    await page.getByTestId('week-start-options').getByRole('button', { name: /^sun$/i }).click();
+    await page.getByRole('button', { name: /^mon$/i }).last().click();
+    await page.getByRole('button', { name: /^wed$/i }).last().click();
+    await page.getByRole('button', { name: /^fri$/i }).last().click();
     await page.getByRole('button', { name: /^continue$/i }).click();
 
     // Step 5: Strength — skip entering lifts.
@@ -68,9 +71,10 @@ test.describe('Onboarding', () => {
 
     const { data: after } = await api
       .from('athlete_profiles')
-      .select('onboarded, goal, experience_level, equipment_profile, training_days, calibrated')
+      .select('onboarded, goal, experience_level, equipment_profile, training_days, week_start_day, calibrated')
       .eq('id', profileId)
       .single();
+    expect(after.week_start_day).toBe('Sunday');
     expect(after.onboarded).toBe(true);
     expect(after.goal).toBe('strength');
     expect(after.experience_level).toBe('advanced');

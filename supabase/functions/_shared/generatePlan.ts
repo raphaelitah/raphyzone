@@ -1,5 +1,5 @@
 import { callLLM } from './llm.ts';
-import { buildProfileContext, buildWorkoutCatalog, filterCatalogForSelection, computeBaseSlots, computeEquipmentByWorkoutId, activityMatchesWorkout, WEEK_DAYS } from './planContext.ts';
+import { buildProfileContext, buildWorkoutCatalog, filterCatalogForSelection, computeBaseSlots, computeEquipmentByWorkoutId, activityMatchesWorkout, orderedWeekDays } from './planContext.ts';
 import { verifyWorkoutReasons } from './verifyWorkoutReasons.ts';
 import { generateWarmup } from './warmupGenerator.ts';
 import { resolveWorkoutExercises } from './resolveWorkoutExercises.ts';
@@ -44,9 +44,10 @@ export async function runPlanGeneration(supabase: any, user: { id: string }, bod
   (existingPlan?.workouts || []).forEach((w: any) => { existingByDay[w.day] = w; });
 
   const todayISO = new Date().toISOString().slice(0, 10);
+  const weekOrder = orderedWeekDays(profile.week_start_day);
   const monday = new Date(weekStartDate + 'T00:00:00Z');
   const dateForDay = (day: string) => {
-    const idx = WEEK_DAYS.indexOf(day);
+    const idx = weekOrder.indexOf(day);
     return idx >= 0 ? new Date(monday.getTime() + idx * 86400000).toISOString().slice(0, 10) : weekStartDate;
   };
 
@@ -74,7 +75,7 @@ export async function runPlanGeneration(supabase: any, user: { id: string }, bod
   // LLM to plan a workout for a date that's already gone. The user can still add a
   // manual activity for those days afterward.
   const pastRestDays = new Set<string>(
-    WEEK_DAYS.filter((day) => !lockedDays.has(day) && dateForDay(day) < todayISO)
+    weekOrder.filter((day) => !lockedDays.has(day) && dateForDay(day) < todayISO)
   );
 
   const effectiveProfile = setupEquipment

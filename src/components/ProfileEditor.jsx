@@ -10,7 +10,7 @@ import { Search, X, Plus } from 'lucide-react';
 import {
   GOALS, SECONDARY_GOAL_OPTIONS, BODY_FOCUS_OPTIONS, PERFORMANCE_FOCUS_OPTIONS,
   EXPERIENCE_LEVELS, TRAINING_HISTORY_OPTIONS, PROGRAM_DIFFICULTY_LEVELS,
-  WEEK_DAYS, SPORT_ACTIVITIES, TIME_OF_DAY_OPTIONS, ALL_EQUIPMENT,
+  WEEK_DAYS, orderedWeekDays, setWeekStartDay, SPORT_ACTIVITIES, TIME_OF_DAY_OPTIONS, ALL_EQUIPMENT,
 } from '@/lib/fitness';
 import { cn } from '@/lib/utils';
 import { recalcPlanWeights } from '@/lib/weightRecalc';
@@ -54,6 +54,7 @@ export default function ProfileEditor({ profile, open, onOpenChange, onSaved }) 
         conditioning_priority: f.conditioning_priority,
         program_difficulty: f.program_difficulty,
         training_days: f.training_days,
+        week_start_day: f.week_start_day,
         scheduled_activities: f.scheduled_activities,
         desired_activities: f.desired_activities,
         scheduled_activities_reviewed: f.scheduled_activities_reviewed,
@@ -78,6 +79,7 @@ export default function ProfileEditor({ profile, open, onOpenChange, onSaved }) 
         dislikes_reviewed: f.dislikes_reviewed,
       }).eq('id', profile.id);
       if (updateError) throw updateError;
+      setWeekStartDay(f.week_start_day);
       setSaveState('saved');
       if (final) {
         onSaved();
@@ -112,6 +114,7 @@ export default function ProfileEditor({ profile, open, onOpenChange, onSaved }) 
         experience_level: profile.experience_level || 'beginner',
         training_history: profile.training_history || 'new',
         weight_unit: profile.weight_unit || 'kg',
+        week_start_day: profile.week_start_day || 'Monday',
         equipment_profile: profile.equipment_profile || 'custom',
         custom_equipment: customEquip,
         saved_equipment_profiles: profile.saved_equipment_profiles || [],
@@ -418,9 +421,18 @@ export default function ProfileEditor({ profile, open, onOpenChange, onSaved }) 
 
           <TabsContent value="schedule" className="space-y-6 mt-0 focus-visible:outline-none">
             <div>
-              <label className="text-xs font-medium text-muted-foreground">Training days</label>
+              <label className="text-xs font-medium text-muted-foreground">Week starts on</label>
               <div className="grid grid-cols-4 gap-2 mt-1.5">
                 {WEEK_DAYS.map((d) => (
+                  <button key={d} onClick={() => setForm((f) => ({ ...f, week_start_day: d }))} className={chipClass(form.week_start_day === d)}>{d.slice(0, 3)}</button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Training days</label>
+              <div className="grid grid-cols-4 gap-2 mt-1.5">
+                {orderedWeekDays(form.week_start_day).map((d) => (
                   <button key={d} onClick={() => toggle('training_days', d)} className={chipClass(form.training_days.includes(d))}>{d.slice(0, 3)}</button>
                 ))}
               </div>
@@ -506,7 +518,7 @@ export default function ProfileEditor({ profile, open, onOpenChange, onSaved }) 
                   <div>
                     <p className="text-[11px] text-muted-foreground mb-1.5">Day</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {WEEK_DAYS.map((d) => (
+                      {orderedWeekDays(form.week_start_day).map((d) => (
                         <button key={d} onClick={() => setDraft((s) => ({ ...s, day: d }))} className={chipClass(draft.day === d)}>{d.slice(0, 3)}</button>
                       ))}
                     </div>

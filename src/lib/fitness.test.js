@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import {
   workoutFormatMatches,
   mondayOf,
+  setWeekStartDay,
+  getWeekStartDay,
+  orderedWeekDays,
   nextMonday,
   fmtISO,
   parseDate,
@@ -152,5 +155,28 @@ describe('isRunningWorkout / isRunningExercise', () => {
   it('handles a nullish workout/exercise without throwing', () => {
     expect(isRunningWorkout(null)).toBe(false);
     expect(isRunningExercise(undefined)).toBe(false);
+  });
+});
+
+describe('week start day', () => {
+  afterEach(() => setWeekStartDay('Monday'));
+
+  it('defaults to Monday', () => {
+    expect(fmtISO(mondayOf(new Date(2026, 11, 9)))).toBe('2026-12-07');
+  });
+
+  it('follows the chosen start day', () => {
+    setWeekStartDay('Sunday');
+    expect(fmtISO(mondayOf(new Date(2026, 11, 9)))).toBe('2026-12-06');
+    setWeekStartDay('Saturday');
+    expect(fmtISO(mondayOf(new Date(2026, 11, 9)))).toBe('2026-12-05');
+    expect(fmtISO(mondayOf(new Date(2026, 11, 5)))).toBe('2026-12-05');
+  });
+
+  it('ignores invalid values and rotates day order', () => {
+    setWeekStartDay('Funday');
+    expect(getWeekStartDay()).toBe('Monday');
+    expect(orderedWeekDays('Sunday')[0]).toBe('Sunday');
+    expect(orderedWeekDays('Sunday')[6]).toBe('Saturday');
   });
 });
