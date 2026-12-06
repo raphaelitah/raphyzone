@@ -12,7 +12,7 @@
 // Posts with status 'redo' are rewritten using the reviewer's note.
 import { getServiceClient, mondayOf, addDays, CTA } from './lib/env.mjs';
 import { generateJson } from './lib/llm.mjs';
-import { pickAngle } from './lib/angles.mjs';
+import { pickAngle, pickStyle } from './lib/angles.mjs';
 import { saturdayPlan, pickVaried, featurable, workoutSlide } from './lib/rotation.mjs';
 import { loadCatalog, matchWorkouts, pickWorkout, summarizeWorkout, isTrulyEquipmentFree, isGentle, GYM_SCENARIOS } from './lib/workouts.mjs';
 
@@ -257,6 +257,7 @@ async function main() {
   const recentIds = new Set((recent || []).flatMap((r) => r.source_workout_ids));
   // most recent first; the angle of a post being redone counts as the freshest so it is not picked again
   const recentAngles = [...(existing || []).filter((p) => todo.some((t) => t.slot === p.slot)).map((p) => p.script?.angle_id), ...(recent || []).map((r) => r.script?.angle_id)].filter(Boolean);
+  const recentStyles = [...(existing || []).filter((p) => todo.some((t) => t.slot === p.slot)).map((p) => p.script?.style_id), ...(recent || []).map((r) => r.script?.style_id)].filter(Boolean);
   const recentHooks = (recent || []).map((r) => r.hook).filter(Boolean).slice(0, 14);
   const takenAngles = new Set((existing || []).filter((p) => !todo.some((t) => t.slot === p.slot)).map((p) => p.script?.angle_id).filter(Boolean));
   const used = new Set((existing || []).filter((p) => !todo.some((t) => t.slot === p.slot)).flatMap((p) => p.source_workout_ids));
@@ -268,10 +269,14 @@ async function main() {
     const cur = bySlot.get(plan.slot);
     const angle = pickAngle(plan, recentAngles, takenAngles);
     if (angle) takenAngles.add(angle.id);
+    const isReelPlan = plan.kind.startsWith('reel');
+    const style = isReelPlan ? pickStyle(recentStyles) : null;
+    if (style) recentStyles.unshift(style.id);
     const built = await buildPrompt({ plan: { ...plan, angle: angle?.text }, catalog, recentIds, used, perf, progression });
     built.workoutIds.forEach((id) => used.add(id));
     const hookNote = recentHooks.length ? `\nRecent hooks, for contrast only (do not reuse their images, structure or opening words):\n${recentHooks.map((h) => `- ${h}`).join('\n')}\nThe opening must be fresh and specific to the angle above.` : '';
-    built.user += hookNote;
+    const styleNote = style ? `\nTelling style for this reel: ${style.text} Keep the scene order and every hard rule; only the voice and rhythm change.\nFootage: every plain scene's footage_query must name a different, concrete subject (a place, an object or a moment, e.g. "empty locker room", "hands chalk", "alarm clock dark", "city street morning", "suitcase hotel bed"), never repeat the same query twice in a reel, and avoid defaulting to "gym workout".` : '';
+    built.user += hookNote + styleNote;
     const note = cur?.redo_note ? `\nThe reviewer rejected the previous version${cur.hook ? ` ("${cur.hook}")` : ''}. Their note: ${cur.redo_note}. Write a clearly different take.` : '';
     const out = await generateJson({ system: `${VOICE}\n\n${BRAND}\n\n${STORY}`, user: built.user + note, validate: (o) => validatePost(plan.kind, o, { minutes: built.script?.workout?.minutes }), log: logCall });
     if (plan.kind === 'single_workout') out.slides = [workoutSlide(built.script.workout)];
@@ -286,7 +291,7 @@ async function main() {
       caption,
       hashtags,
       slides: isReel ? [] : out.slides,
-      script: isReel ? { ...built.script, scenes: out.scenes, app_scene: { ...out.app_scene, workout_id: built.workoutIds[0] }, music_mood: out.music_mood || 'upbeat', angle_id: angle?.id } : angle ? { ...(built.script ?? {}), angle_id: angle.id } : built.script ?? null,
+      script: isReel ? { ...built.script, scenes: out.scenes, app_scene: { ...out.app_scene, workout_id: built.workoutIds[0] }, music_mood: out.music_mood || 'upbeat', angle_id: angle?.id, style_id: style?.id } : angle ? { ...(built.script ?? {}), angle_id: angle.id } : built.script ?? null,
       source_workout_ids: built.workoutIds,
       asset_urls: [],
       render_status: 'pending',

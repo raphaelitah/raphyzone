@@ -30,7 +30,7 @@ from PIL import Image, ImageDraw, ImageEnhance
 
 import render_images as ri
 from reel_audio import duration, ffmpeg_exe, pick_music
-from reel_footage import find_clip
+from reel_footage import find_clip, find_still
 
 ROOT = Path(__file__).resolve().parent
 W, H, FPS = 1080, 1920, 30
@@ -68,6 +68,14 @@ def caption_overlay(text, anchor="lower"):
         d.text(((W - d.textlength(l, font=fnt)) / 2, y), l, font=fnt, fill=(255, 255, 255, 255))
         y += size * 1.12
     return img
+
+
+def add_credit(overlay, text):
+    """Small photo credit, bottom left (Unsplash guidelines)."""
+    d = ImageDraw.Draw(overlay)
+    f = ri.font(28, 600)
+    d.text((40, H - 70), text, font=f, fill=(255, 255, 255, 200))
+    return overlay
 
 
 def workout_card(facts):
@@ -276,17 +284,24 @@ def animated_gradient(seed):
             f"speed=0.03:type=linear:seed={seed}")
 
 
-def build_scene(out, d, bg, overlay=None, bg_is_video=False, fade=True, bg_lavfi=None):
+def build_scene(out, d, bg, overlay=None, bg_is_video=False, fade=True, bg_lavfi=None, kenburns=False):
     """One scene: background (video loop or still) and optional text overlay, d seconds, with a silent audio track."""
     ff = ffmpeg_exe()
     cmd = [ff, "-y"]
     if bg_lavfi:
         cmd += ["-f", "lavfi", "-i", bg_lavfi]
+    elif kenburns:
+        cmd += ["-i", bg]
     else:
         cmd += (["-stream_loop", "-1", "-i", bg] if bg_is_video else ["-loop", "1", "-framerate", str(FPS), "-i", bg])
     if overlay:
         cmd += ["-loop", "1", "-framerate", str(FPS), "-i", overlay]
-    vf = f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},setsar=1"
+    if kenburns:  # slow push-in on a still photo (upscaled first so the zoom does not jitter)
+        frames = int(d * FPS) + 1
+        vf = (f"[0:v]scale={W * 2}:{H * 2}:force_original_aspect_ratio=increase,crop={W * 2}:{H * 2},"
+              f"zoompan=z='1+0.00045*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS},setsar=1,eq=brightness=-0.12")
+    else:
+        vf = f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},setsar=1"
     if bg_is_video:
         vf += ",eq=brightness=-0.12:saturation=1.05"
     vf += "[bg]"
@@ -321,25 +336,35 @@ def render_reel(post, work, app_shot_fn):
     facts = script.get("workout")
     seed = post["id"]
     used_clips = set()
+    used_stills = set()
     parts = []
 
     # 1. story scenes from the LLM script: each caption sits over a background that shows what it is talking about
     for i, sc in enumerate(script["scenes"]):
         d = max(float(sc.get("seconds", 4)), MIN_TEXT_SECONDS)
         visual = scene_visual(sc, i, facts)
-        clip = find_clip(sc.get("footage_query") or "gym workout", d, f"{seed}{i}", used_clips) if visual == "plain" else None
-        bg = clip
+        query = sc.get("footage_query") or "gym workout"
+        clip = find_clip(query, d, f"{seed}{i}", used_clips) if visual == "plain" else None
+        still, credit = (None, None)
+        if visual == "plain" and not clip:
+            still, credit = find_still(query, f"{seed}{i}", used_stills)
+        bg = clip or still
         is_video = bool(clip)
         lavfi = None
         if visual != "plain":
             bg = work / f"bg{i}.png"
             visual_frame(visual, facts).save(bg)
-        elif not clip:
+        elif not (clip or still):
             lavfi = animated_gradient(int(hashlib.sha1(f"{seed}{i}".encode()).hexdigest()[:6], 16))
         ov = work / f"ov{i}.png"
-        caption_overlay(sc.get("on_screen_text") or "", "center" if visual == "plain" else "lower").save(ov)
+        layer = caption_overlay(sc.get("on_screen_text") or "", "center" if visual == "plain" else "lower")
+        if credit:
+            add_credit(layer, credit)
+        layer.save(ov)
         out = work / f"scene{i}.mp4"
-        build_scene(out, d, bg, overlay=ov if sc.get("on_screen_text") else None, bg_is_video=is_video, bg_lavfi=lavfi)
+        # no fade-in on the first scene: Instagram can pick frame 0 as the thumbnail and it must not be black
+        build_scene(out, d, bg, overlay=ov if (sc.get("on_screen_text") or credit) else None, bg_is_video=is_video, bg_lavfi=lavfi,
+                    kenburns=bool(still), fade=i > 0)
         parts.append(out)
 
     # 2. workout card, straight from catalog data

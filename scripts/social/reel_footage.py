@@ -67,3 +67,25 @@ def find_clip(query, min_seconds, seed, used):
         if clip:
             return clip
     return None
+
+
+def find_still(query, seed, used):
+    """Free fallback when there is no video key: an Unsplash photo (the key the image posts already use).
+    Returns (jpg_path, credit_text) or (None, None). The renderer animates it with a slow zoom."""
+    import unsplash
+    key = os.environ.get("UNSPLASH_ACCESS_KEY")
+    if not key:
+        return None, None
+    try:
+        photos = unsplash._search(key, query, used)
+        if not photos:
+            return None, None
+        p = min(photos, key=lambda x: unsplash._digest(f"{seed}{x['id']}"))
+        dest = CACHE / "footage" / f"unsplash{p['id']}.jpg"
+        download(f"{p['urls']['raw']}&w=1400&h=2400&fit=crop&crop=entropy&fm=jpg&q=82", dest)
+        unsplash.track_download({"download_location": p["links"]["download_location"]})
+    except Exception as err:  # lookup, download or tracking failed: the caller falls back to a brand background
+        print(f"  photo lookup failed ({query}): {err}")
+        return None, None
+    used.add(p["id"])
+    return dest, f"Photo: {p['user']['name']} / Unsplash"

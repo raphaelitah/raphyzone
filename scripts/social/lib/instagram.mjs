@@ -54,7 +54,8 @@ export async function publishPost(p, token) {
   const caption = postCaption(p);
   let creation;
   if (p.kind.startsWith('reel')) {
-    creation = (await post('/me/media', token, { media_type: 'REELS', video_url: urls.find(isVideo) || urls[0], caption, share_to_feed: 'true' })).id;
+    const cover = urls.find((u) => /\.(png|jpe?g)(\?|$)/i.test(u));
+    creation = (await post('/me/media', token, { media_type: 'REELS', video_url: urls.find(isVideo) || urls[0], caption, share_to_feed: 'true', ...(cover && { cover_url: cover }) })).id;
   } else if (urls.length === 1) {
     creation = (await post('/me/media', token, { image_url: urls[0], caption })).id;
   } else {
