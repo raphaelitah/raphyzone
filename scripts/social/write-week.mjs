@@ -12,7 +12,7 @@
 // Posts with status 'redo' are rewritten using the reviewer's note.
 import { getServiceClient, mondayOf, addDays, CTA } from './lib/env.mjs';
 import { generateJson } from './lib/llm.mjs';
-import { pickAngle, pickStyle, pickVoice } from './lib/angles.mjs';
+import { pickAngle, pickStyle, pickVoice, pickOpener } from './lib/angles.mjs';
 import { saturdayPlan, pickVaried, featurable, workoutSlide } from './lib/rotation.mjs';
 import { loadCatalog, matchWorkouts, pickWorkout, summarizeWorkout, isTrulyEquipmentFree, isGentle, GYM_SCENARIOS } from './lib/workouts.mjs';
 
@@ -270,6 +270,7 @@ async function main() {
   const recentStyles = [...(existing || []).filter((p) => todo.some((t) => t.slot === p.slot)).map((p) => p.script?.style_id), ...(recent || []).map((r) => r.script?.style_id)].filter(Boolean);
   // reel voices, most recent first; this week's reels that are kept count too
   const recentVoices = [...(existing || []).filter((p) => !todo.some((t) => t.slot === p.slot) && p.kind?.startsWith('reel')).map((p) => p.script?.voice_id || 'you'), ...(recent || []).filter((r) => r.script?.scenes).map((r) => r.script?.voice_id || 'you')];
+  const recentOpeners = [...(existing || []).filter((p) => todo.some((t) => t.slot === p.slot)).map((p) => p.script?.opener_id), ...(recent || []).map((r) => r.script?.opener_id)].filter(Boolean);
   const recentHooks = (recent || []).map((r) => r.hook).filter(Boolean).slice(0, 14);
   const takenAngles = new Set((existing || []).filter((p) => !todo.some((t) => t.slot === p.slot)).map((p) => p.script?.angle_id).filter(Boolean));
   const used = new Set((existing || []).filter((p) => !todo.some((t) => t.slot === p.slot)).flatMap((p) => p.source_workout_ids));
@@ -285,12 +286,14 @@ async function main() {
     const voice = pickVoice(plan, recentVoices);
     if (isReelPlan) recentVoices.unshift(voice);
     const style = isReelPlan ? pickStyle(recentStyles, voice) : null;
+    const opener = voice === 'testimony' ? pickOpener(recentOpeners) : null;
+    if (opener) recentOpeners.unshift(opener.id);
     if (style) recentStyles.unshift(style.id);
     const built = await buildPrompt({ plan: { ...plan, angle: angle?.text }, catalog, recentIds, used, perf, progression });
     built.workoutIds.forEach((id) => used.add(id));
     const hookNote = recentHooks.length ? `\nRecent hooks, for contrast only (do not reuse their images, structure or opening words):\n${recentHooks.map((h) => `- ${h}`).join('\n')}\nThe opening must be fresh and specific to the angle above.` : '';
     const styleNote = style ? `\nTelling style for this reel: ${style.text} Keep the scene order and every hard rule; only the voice and rhythm change.\nFootage: every plain scene's footage_query must name a different, concrete subject (a place, an object or a moment, e.g. "empty locker room", "hands chalk", "alarm clock dark", "city street morning", "suitcase hotel bed"), never repeat the same query twice in a reel, and avoid defaulting to "gym workout".` : '';
-    const voiceNote = voice === 'testimony' ? `\nVOICE FOR THIS REEL: TESTIMONY. A person telling a friend what happened, in first person, casual and spoken, mostly in the past tense ("Couple weeks ago, I was traveling for work. I wanted to work out, but I had no idea what to do. So I just stood there, scrolling."). Open with a loose time anchor like "Couple weeks ago," or "Last month," or "The other day," (never an exact number of days, weeks or months), then tell it like an anecdote: what happened, what you felt, what you did instead. Use contractions, small asides and honest, slightly funny details; it should sound like a real person, not an ad. The turn and the show-it scenes can move to the present ("Raphyzone removes the mental load." stays exactly as written). First person ALL the way: every scene, the hook and the caption use "I", "me", "my"; never address the viewer as "you" anywhere (this replaces the "you" rule above, including the scene 1 example of travel reels: say it as "I was traveling for work", not "You're on a business trip"). It is text on screen with nobody on camera, so no name, no age, no job title. It is a story about one situation, not a review: do not claim results, how long you have used anything, ratings, or that the app changed anything beyond the relief of being told what to do.` : '';
+    const voiceNote = voice === 'testimony' ? `\nVOICE FOR THIS REEL: TESTIMONY. A person telling a friend what happened, in first person, casual and spoken. How to open and move: ${opener.text} Invent your own wording and your own details, and make it specific to this angle; do not reuse an opening from the recent hooks above, and never open with "Couple weeks ago", "Last month" or "The other day". If you give a time, keep it loose and never an exact number of days, weeks or months. Tense follows the opening direction (past for an anecdote, present for in-the-moment); the turn and the show-it scenes can be in the present ("Raphyzone removes the mental load." stays exactly as written). Use contractions, small asides and honest, slightly funny details; it should sound like a real person, not an ad. First person ALL the way: every scene, the hook and the caption use "I", "me", "my"; never address the viewer as "you" anywhere (this replaces the "you" rule above, including the scene 1 example of travel reels: say it in the first person, e.g. "I was traveling for work", not "You're on a business trip"). It is text on screen with nobody on camera, so no name, no age, no job title. It is a story about one situation, not a review: do not claim results, how long you have used anything, ratings, or that the app changed anything beyond the relief of being told what to do.` : '';
     built.user += hookNote + styleNote + voiceNote;
     const note = cur?.redo_note ? `\nThe reviewer rejected the previous version${cur.hook ? ` ("${cur.hook}")` : ''}. Their note: ${cur.redo_note}. Write a clearly different take.` : '';
     const out = await generateJson({ system: `${VOICE}\n\n${BRAND}\n\n${voice === 'testimony' ? STORY.replace(/^- Speak to the viewer as "you".*$/m, '- This is a first-person (testimony) reel: see the VOICE FOR THIS REEL note at the end of the brief. Keep one voice from the first scene to the caption.').replace('Address the viewer as "you".', 'Speak in first person.') : STORY}`, user: built.user + note, validate: (o) => validatePost(plan.kind, o, { minutes: built.script?.workout?.minutes, voice }), log: logCall });
@@ -306,7 +309,7 @@ async function main() {
       caption,
       hashtags,
       slides: isReel ? [] : out.slides,
-      script: isReel ? { ...built.script, scenes: out.scenes, app_scene: { ...out.app_scene, workout_id: built.workoutIds[0] }, music_mood: out.music_mood || 'upbeat', angle_id: angle?.id, style_id: style?.id, voice_id: voice } : angle ? { ...(built.script ?? {}), angle_id: angle.id } : built.script ?? null,
+      script: isReel ? { ...built.script, scenes: out.scenes, app_scene: { ...out.app_scene, workout_id: built.workoutIds[0] }, music_mood: out.music_mood || 'upbeat', angle_id: angle?.id, style_id: style?.id, voice_id: voice, opener_id: opener?.id } : angle ? { ...(built.script ?? {}), angle_id: angle.id } : built.script ?? null,
       source_workout_ids: built.workoutIds,
       asset_urls: [],
       render_status: 'pending',

@@ -101,3 +101,23 @@ export function pickAngle(plan, recent, taken, rng = Math.random) {
   const ties = from.filter((a) => age(a) === best);
   return ties[Math.floor(rng() * ties.length)];
 }
+
+// How a testimony reel opens and moves, rotated like angles and styles so first-person reels do not all
+// start with the same time anchor. Each text is a direction, never wording to copy.
+export const OPENERS = [
+  { id: 'time_anchor', text: 'open with a loose time reference of your own (a weekday, a season, "back when I started this job", "last time I was away"), never the same phrase twice, then tell it as a past-tense anecdote.' },
+  { id: 'in_the_moment', text: 'open in the middle of the moment, present tense ("So I\'m standing there with my bag, and...").' },
+  { id: 'admission', text: 'open with a small admission about yourself ("I\'m the kind of person who...", "Okay, I almost skipped it."), then explain how it came to that.' },
+  { id: 'habit', text: 'open with something you always do ("Every time I walk in, I do the same thing."), then the one time it broke down.' },
+  { id: 'outcome_first', text: 'open with how it ended ("I almost went home without training."), then rewind to how it happened.' },
+  { id: 'detail_first', text: 'open with one concrete object or detail ("My gym bag. Packed since Sunday."), then widen out into the story.' },
+  { id: 'overheard', text: 'open with something someone said to you or something you told yourself, in quotes-free speech ("A friend asked what I was training. I had no answer."), then the story.' },
+  { id: 'question_to_self', text: 'open with a question you asked yourself ("Why do I do this every time?"), then show what you did.' },
+];
+
+export function pickOpener(recent, rng = Math.random) {
+  const age = (a) => { const i = recent.indexOf(a.id); return i === -1 ? Infinity : i; };
+  const best = Math.max(...OPENERS.map(age));
+  const ties = OPENERS.filter((a) => age(a) === best);
+  return ties[Math.floor(rng() * ties.length)];
+}
