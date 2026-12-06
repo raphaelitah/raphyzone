@@ -114,6 +114,9 @@ function PostCard({ post, onChange }) {
       {post.redo_note && post.status === 'redo' && (
         <p className="text-xs text-sky-700">Redo note: {post.redo_note}</p>
       )}
+      {post.status === 'redo' && (
+        <p className="text-xs text-sky-700">Rewriting now. The new version should be back here as a draft within about 10 to 20 minutes; refresh to check.</p>
+      )}
       {post.publish_error && <p className="text-xs text-rose-600">Publish error: {post.publish_error}</p>}
       {error && <p className="text-xs text-rose-600">{error}</p>}
 

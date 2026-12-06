@@ -1,0 +1,75 @@
+name: Instagram redo
+
+# Every 5 minutes: if any post is marked 'redo' on the approval page, rewrite it
+# (for the week it belongs to) and then start the renderer, so the new version is
+# back as a draft within minutes instead of waiting for the Friday/Saturday runs.
+# The check is one cheap REST call; the writer and renderer only run when needed.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      weeks: ${{ steps.q.outputs.weeks }}
+      has: ${{ steps.q.outputs.has }}
+    steps:
+      - id: q
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          rows=$(curl -fsS "$SUPABASE_URL/rest/v1/social_posts?select=week_start&status=eq.redo" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          weeks=$(echo "$rows" | jq -c '[.[].week_start] | unique')
+          echo "weeks=$weeks" >> "$GITHUB_OUTPUT"
+          if [ "$weeks" = "[]" ]; then echo "has=false" >> "$GITHUB_OUTPUT"; else echo "has=true" >> "$GITHUB_OUTPUT"; fi
+          echo "Weeks with redo posts: $weeks"
+
+  write:
+    needs: check
+    if: needs.check.outputs.has == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # same group as the Friday writer so the two never rewrite the same posts at once
+    concurrency: social-writer
+    strategy:
+      max-parallel: 1
+      matrix:
+        week: ${{ fromJSON(needs.check.outputs.weeks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/social/write-week.mjs
+        env:
+          WEEK_START: ${{ matrix.week }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+
+  render:
+    needs: [check, write]
+    # if a slot fails to write it stays 'redo' and the next 5-minute run retries it
+    if: needs.write.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run social-render.yml --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

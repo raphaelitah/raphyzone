@@ -1,8 +1,8 @@
 name: Instagram writer
 
 # Fridays 09:00 UTC: draft next week's 7 posts into social_posts (status 'draft').
-# Also re-runs on demand; posts marked 'redo' in the approval page are rewritten
-# on the next run. Needs repo secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+# Also re-runs on demand; posts marked 'redo' in the approval page are normally
+# rewritten within minutes by social-redo.yml. Needs repo secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 # and GROQ_API_KEY and/or GEMINI_API_KEY (free tiers).
 on:
   schedule:
