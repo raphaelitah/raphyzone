@@ -187,7 +187,7 @@ describe('plan filtering end to end', () => {
   const workouts = ['W_SWING', 'W_CLEAN', 'W_BOTTOMS_UP', 'W_MIXED'].map((id) => ({ workout_id: id, name: id }));
   const eligible = async (p) => {
     const byWorkout = await computeEquipmentByWorkoutId(supabase, workouts.map((w) => w.workout_id));
-    return filterCatalogForSelection(workouts, p, [], true, byWorkout).map((w) => w.workout_id);
+    return filterCatalogForSelection(workouts, p, [], true, byWorkout).map((w) => w.workout_id).sort(); // the planner shuffles, so compare as a sorted set
   };
 
   it('offers a swing workout to a dumbbells-only athlete', async () => {
@@ -196,7 +196,7 @@ describe('plan filtering end to end', () => {
 
   it('still hides the clean workout while its dumbbell counterpart needs a barbell', async () => {
     expect(await eligible(profile(['Dumbbells']))).not.toContain('W_CLEAN');
-    expect(await eligible(profile(['Dumbbells', 'Barbell']))).toEqual(['W_SWING', 'W_CLEAN']);
+    expect(await eligible(profile(['Dumbbells', 'Barbell']))).toEqual(['W_CLEAN', 'W_SWING']);
   });
 
   it('never offers a workout containing a handle-dependent exercise without a kettlebell', async () => {
@@ -206,7 +206,7 @@ describe('plan filtering end to end', () => {
   });
 
   it('is unchanged for a kettlebell owner and for full gym', async () => {
-    expect(await eligible(profile(['Kettlebell']))).toEqual(['W_SWING', 'W_BOTTOMS_UP', 'W_MIXED']);
-    expect(await eligible({ equipment_profile: 'full_gym' })).toEqual(['W_SWING', 'W_CLEAN', 'W_BOTTOMS_UP', 'W_MIXED']);
+    expect(await eligible(profile(['Kettlebell']))).toEqual(['W_BOTTOMS_UP', 'W_MIXED', 'W_SWING']);
+    expect(await eligible({ equipment_profile: 'full_gym' })).toEqual(['W_BOTTOMS_UP', 'W_CLEAN', 'W_MIXED', 'W_SWING']);
   });
 });

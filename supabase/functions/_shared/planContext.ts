@@ -110,8 +110,11 @@ export function activityMatchesWorkout(activity: string | null | undefined, work
   return workout?.sub_modality === 'Running';
 }
 
-export function buildWorkoutCatalog(workouts: any[], equipmentByWorkoutId?: Map<string, string[]>) {
-  const header = 'id|name|modality|movement_focus|duration_min|equipment|exercises';
+// `daysSinceDone` (workout id -> whole days since the athlete last completed it) adds a
+// trailing last_done column ("never" when absent) so the model can break ties toward
+// workouts the athlete hasn't done lately. Omit it and the table keeps its old shape.
+export function buildWorkoutCatalog(workouts: any[], equipmentByWorkoutId?: Map<string, string[]>, daysSinceDone?: Map<string, number>) {
+  const header = 'id|name|modality|movement_focus|duration_min|equipment|exercises' + (daysSinceDone ? '|last_done' : '');
   // The athlete's own saved workouts are labelled so the model can tell them from catalog
   // rows. Rows are '|'-delimited and a saved name is free text, so '|' can't appear in one.
   const rowName = (w: any) => `${String(w.name ?? '').replace(/\|/g, '/')}${w.status === 'private' ? ' [my workout]' : ''}`;
@@ -123,6 +126,7 @@ export function buildWorkoutCatalog(workouts: any[], equipmentByWorkoutId?: Map<
     w.est_duration_min || w.duration_minutes || '',
     (equipmentByWorkoutId?.get(w.workout_id) ?? (w.equipment || [])).join(','),
     (w.exercises || []).map((e: any) => e.exercise_name).join(','),
+    ...(daysSinceDone ? [daysSinceDone.has(w.id) ? `${daysSinceDone.get(w.id)}d ago` : 'never'] : []),
   ].join('|'));
   return [header, ...rows].join('\n');
 }
@@ -146,7 +150,20 @@ export function buildWorkoutCatalog(workouts: any[], equipmentByWorkoutId?: Map<
 // it exists only because some modalities (e.g. "Mixed Conditioning") can have
 // 70+ approved workouts in the catalog, which alone can blow the prompt budget
 // regardless of how tightly the other fields are trimmed.
-const MAX_PER_MODALITY = 14;
+const MAX_PER_MODALITY = 30;
+
+// Workouts done within this many days are pushed behind the rest before the per-modality
+// cap, so a tight cap trims what the athlete just did rather than what they haven't seen.
+const RECENT_DAYS = 21;
+
+export function shuffled<T>(list: T[], rng: () => number = Math.random): T[] {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
 
 // workouts.equipment is a classification snapshot (written by classifyWorkoutCatalog),
 // not live data — it goes stale exactly like movement_pattern did (see
@@ -212,7 +229,14 @@ export async function computeEquipmentByWorkoutId(supabase: any, workoutBusiness
   return result;
 }
 
-export function filterCatalogForSelection(workouts: any[], profile: any, neededModalities: string[], hasActivityDays: boolean, equipmentByWorkoutId?: Map<string, string[]>) {
+export function filterCatalogForSelection(
+  workouts: any[],
+  profile: any,
+  neededModalities: string[],
+  hasActivityDays: boolean,
+  equipmentByWorkoutId?: Map<string, string[]>,
+  opts: { rng?: () => number; daysSinceDone?: Map<string, number> } = {},
+) {
   let list = workouts || [];
 
   if (profile?.equipment_profile !== 'full_gym') {
@@ -232,6 +256,17 @@ export function filterCatalogForSelection(workouts: any[], profile: any, neededM
     const modalitySet = new Set(neededModalities);
     list = list.filter((w) => w.modality && modalitySet.has(w.modality));
   }
+
+  // The per-modality cap below keeps the first N rows, so the order decides who survives.
+  // Without this the cut followed raw database order and the same workouts were always
+  // dropped. The athlete's own saved workouts (status 'private') stay first so the cap
+  // never crowds them out; the catalog rows are shuffled, then anything done recently
+  // goes to the back (stable sort, so the shuffle still decides within each group).
+  const isRecent = (w: any) => (opts.daysSinceDone?.get(w.id) ?? Infinity) < RECENT_DAYS;
+  const own = list.filter((w) => w.status === 'private');
+  let rest = shuffled(list.filter((w) => w.status !== 'private'), opts.rng);
+  if (opts.daysSinceDone) rest = rest.sort((a, b) => Number(isRecent(a)) - Number(isRecent(b)));
+  list = [...own, ...rest];
 
   const countByModality: Record<string, number> = {};
   list = list.filter((w) => {

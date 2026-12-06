@@ -92,8 +92,25 @@ export async function runPlanGeneration(supabase: any, user: { id: string }, bod
   const targetConditioningDays = trainDayCount - targetStrengthDays;
 
   const equipmentByWorkoutId = await computeEquipmentByWorkoutId(supabase, (workouts || []).map((w: any) => w.workout_id));
-  const filteredWorkouts = filterCatalogForSelection(workouts || [], effectiveProfile, [], true, equipmentByWorkoutId);
-  const catalog = buildWorkoutCatalog(filteredWorkouts, equipmentByWorkoutId);
+
+  // When the athlete last completed each workout, for the variety tie-breaker (a failed
+  // lookup just means no history: the planner still works, without the nudge).
+  const sinceISO = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
+  const { data: doneSessions } = await supabase
+    .from('workout_sessions')
+    .select('workout_id, date')
+    .eq('user_id', user.id)
+    .eq('status', 'completed')
+    .gte('date', sinceISO);
+  const daysSinceDone = new Map<string, number>();
+  for (const s of doneSessions || []) {
+    if (!s.workout_id || !s.date) continue;
+    const days = Math.max(0, Math.round((Date.parse(todayISO) - Date.parse(s.date)) / 86400000));
+    if (days < (daysSinceDone.get(s.workout_id) ?? Infinity)) daysSinceDone.set(s.workout_id, days);
+  }
+
+  const filteredWorkouts = filterCatalogForSelection(workouts || [], effectiveProfile, [], true, equipmentByWorkoutId, { daysSinceDone });
+  const catalog = buildWorkoutCatalog(filteredWorkouts, equipmentByWorkoutId, daysSinceDone);
   const hasOwnWorkouts = filteredWorkouts.some((w: any) => w.status === 'private');
 
   const openSlots = baseSlots.filter((s) => !lockedDays.has(s.day) && !pastRestDays.has(s.day));
@@ -108,7 +125,7 @@ DETERMINED DAY SLOTS (the user is always right — do NOT change activity or res
 ${openSlots.map((s) => `- ${s.day}: ${s.slot_type}${s.activity ? ' (' + s.activity + ')' : ''}`).join('\n')}
 ${lockedDays.size ? `\nLOCKED DAYS (already completed or already past — do NOT plan these, they are excluded above): ${[...lockedDays].join(', ')}` : ''}${pastRestDays.size ? `\nPAST DAYS (already elapsed this week, forced to rest — do NOT plan these, they are excluded above): ${[...pastRestDays].join(', ')}` : ''}
 
-WORKOUT CATALOG (select ONLY from these by id; each row is "id|name|modality|movement_focus|duration_min|equipment|exercises"):
+WORKOUT CATALOG (select ONLY from these by id; each row is "id|name|modality|movement_focus|duration_min|equipment|exercises|last_done", where last_done is how long ago the athlete last completed it, or "never"):
 ${catalog}
 
 YOUR TASK, for each day listed above:
@@ -120,7 +137,8 @@ YOUR TASK, for each day listed above:
    - TRAIN days: pick exactly one workout_id matching that day's modality. No duplicate workout_ids across the entire week (train days AND guided activity days combined).${hasOwnWorkouts ? '\n   - Rows whose name ends in "[my workout]" are the athlete\'s own saved versions of a workout. Treat them like any other candidate, but never pick a saved version and the workout it was based on in the same week.' : ''}
    - ACTIVITY days: check if the catalog contains a workout whose "modality" matches the user's activity (e.g. activity "Running" → "Cyclical / Monostructural"; "Yoga" → "Mobility / Flexibility"; "Cycling" → "Cyclical / Monostructural"). If a matching-modality workout exists, assign the best match as that day's workout_id with a reason. If NO matching-modality workout exists, leave workout_id unset for that day and instead add it to "suggestions" with 2-3 closest conditioning/cardio catalog workout ids as optional guidance.
    - Never assign a workout to a rest day.
-   - Match each day's modality/focus/activity, the athlete's desired duration, and goal.
+   - Match each day's modality/focus/activity, the athlete's desired duration, and goal. Duration is a guide, not a hard limit: when the week has 3 or more train days, deliberately make about one of them a noticeably shorter workout (roughly 15–35 min, even if the desired range is 45–60) as a lighter, easier-feeling day for diversity. Never pick a workout longer than the athlete's maximum.
+   - VARIETY TIE-BREAKER: when several candidates fit a day about equally well, prefer the one with last_done "never", then the one done longest ago. Avoid anything done in the last 2 weeks unless nothing else fits the day's modality, equipment and goal.
    - EQUIPMENT MATCHING IS MANDATORY: Only assign a workout if ALL its required equipment is in the athlete's "Available equipment" list. If the equipment profile is CUSTOM, the athlete does NOT have a full gym — never assign a workout requiring equipment they don't have, even if it fits the modality/focus/goal perfectly.
    - EVERY TRAIN DAY MUST GET A WORKOUT: never leave a train day with no selection. If no catalog workout satisfies the day's modality AND equipment constraints together, first relax the modality match (pick the closest available modality) before relaxing equipment; only relax equipment as a last resort, and pick the workout requiring the fewest missing items.
    - Strongly avoid any exercise/pattern in dislikes or frequently-rejected.

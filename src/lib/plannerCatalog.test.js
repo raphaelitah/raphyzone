@@ -79,11 +79,11 @@ describe('buildWorkoutCatalog', () => {
 
 describe('the per-modality cap', () => {
   it('cannot push the athlete\'s own workouts out of the candidates (they are listed first)', async () => {
-    const crowded = Array.from({ length: 30 }, (_, i) => official(`o${i}`));
+    const crowded = Array.from({ length: 45 }, (_, i) => official(`o${i}`));
     const { client } = fakeSupabase({ catalog: crowded, own: [mine('x')] });
     const { data } = await loadPlannerCatalog(client, 'u1');
     const filtered = filterCatalogForSelection(data, { equipment_profile: 'full_gym' }, ['Strength / Muscular Endurance'], false);
-    expect(filtered).toHaveLength(14);
+    expect(filtered).toHaveLength(30);
     expect(filtered.map((w) => w.id)).toContain('x');
   });
 });
