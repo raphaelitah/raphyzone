@@ -404,7 +404,15 @@ def render_reel(post, work, app_shot_fn):
     else:
         joined.rename(final)
     cover = work / "cover.png"
-    cover_frame(post["hook"]).save(cover)
+    # the cover is the reel's own first frame (photo + hook caption), so every reel in the grid looks different;
+    # the plain hook card is only a fallback if ffmpeg cannot extract the frame
+    try:
+        run(["ffmpeg", "-y", "-v", "error", "-ss", "0.1", "-i", final, "-frames:v", "1", cover])
+        if not cover.exists() or cover.stat().st_size == 0:
+            raise RuntimeError("empty cover frame")
+    except Exception as e:  # noqa: BLE001
+        print(f"cover frame extraction failed ({e}); using the hook card")
+        cover_frame(post["hook"]).save(cover)
     return final, cover, title
 
 
