@@ -447,12 +447,38 @@ SAMPLE = {
 }
 
 
+def refresh_covers(base, hdr, week=None):
+    """Replaces cover.png of every rendered, unpublished reel with frame 0 of its own mp4 (no re-render)."""
+    q = {"select": "*", "kind": "in.(reel_workout,reel_travel)", "status": "in.(draft,approved)", "render_status": "eq.rendered", "order": "week_start,slot"}
+    if week:
+        q["week_start"] = f"eq.{week}"
+    r = requests.get(f"{base}/rest/v1/social_posts", headers=hdr, params=q, timeout=30)
+    r.raise_for_status()
+    for post in r.json():
+        tag = f"{post['week_start']}/slot{post['slot']}"
+        mp4 = next((u for u in post.get("asset_urls") or [] if re.search(r"\.mp4($|\?)", u)), None)
+        if not mp4:
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            video, cover = Path(tmp) / "reel.mp4", Path(tmp) / "cover.png"
+            video.write_bytes(requests.get(mp4, timeout=120).content)
+            run([ffmpeg_exe(), "-y", "-v", "error", "-ss", "0.1", "-i", video, "-frames:v", "1", cover])
+            prefix = mp4.split("/object/public/social-assets/")[1].rsplit("/", 1)[0]
+            up = requests.post(f"{base}/storage/v1/object/social-assets/{prefix}/cover.png", data=cover.read_bytes(), timeout=120,
+                               headers={**hdr, "content-type": "image/png", "x-upsert": "true", "cache-control": "no-cache"})
+            up.raise_for_status()
+        requests.patch(f"{base}/rest/v1/social_posts", params={"id": f"eq.{post['id']}"}, json={"updated_date": "now()"},
+                       headers={**hdr, "content-type": "application/json"}, timeout=30).raise_for_status()
+        print(f"Cover refreshed {tag}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sample")
     ap.add_argument("--local")
     ap.add_argument("--week")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--covers", action="store_true", help="only replace the cover of already-rendered reels with the reel's own first frame")
     a = ap.parse_args()
     ri.load_env()
     base_app = os.environ.get("APP_URL")
@@ -471,6 +497,9 @@ def main():
     if not base or not key:
         sys.exit("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
     hdr = {"apikey": key, "authorization": f"Bearer {key}"}
+    if a.covers:
+        refresh_covers(base, hdr, a.week)
+        return
     q = {"select": "*", "kind": "in.(reel_workout,reel_travel)", "status": "in.(draft,approved)", "order": "week_start,slot"}
     if not a.force:
         q["render_status"] = "in.(pending,failed)"

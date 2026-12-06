@@ -15,6 +15,9 @@ on:
       sample_reel:
         type: boolean
         default: false
+      covers_only:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       force:
@@ -25,6 +28,10 @@ on:
         description: 'Only render a sample reel (no database writes) and attach it as an artifact'
         type: boolean
         default: false
+      covers_only:
+        description: 'Only replace reel covers with each reel first frame (no re-render)'
+        type: boolean
+        default: false
 
 concurrency: social-render
 
@@ -33,7 +40,7 @@ permissions:
 
 jobs:
   render-images:
-    if: ${{ !inputs.sample_reel }}
+    if: ${{ !inputs.sample_reel && !inputs.covers_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -90,7 +97,7 @@ jobs:
           path: out
       - name: Render reels
         if: ${{ !inputs.sample_reel }}
-        run: python scripts/social/render_reels.py ${{ inputs.force && '--force' || '' }}
+        run: python scripts/social/render_reels.py ${{ inputs.covers_only && '--covers' || '' }} ${{ inputs.force && '--force' || '' }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

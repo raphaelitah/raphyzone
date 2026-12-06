@@ -50,6 +50,9 @@ function PostCard({ post, onChange, weekDone }) {
     update({ status: 'redo', redo_note: note || null });
   };
 
+  // renders overwrite the same file names, so the browser must not reuse an older copy
+  const fresh = (u) => (u ? `${u}?v=${encodeURIComponent(post.updated_date || '')}` : u);
+
   const slides = Array.isArray(post.slides) ? post.slides : [];
 
   return (
@@ -66,9 +69,9 @@ function PostCard({ post, onChange, weekDone }) {
         <div className="flex gap-2 overflow-x-auto pb-1">
           {post.asset_urls.map((url) =>
             isVideo(url) ? (
-              <video key={url} src={url} poster={post.asset_urls.find((u) => /cover\.png$/i.test(u))} preload="metadata" controls playsInline className="h-64 rounded-lg" />
+              <video key={url} src={fresh(url)} poster={fresh(post.asset_urls.find((u) => /cover\.png$/i.test(u)))} preload="metadata" controls playsInline className="h-64 rounded-lg" />
             ) : (
-              <img key={url} src={url} alt="" loading="lazy" className="h-64 rounded-lg" />
+              <img key={url} src={fresh(url)} alt="" loading="lazy" className="h-64 rounded-lg" />
             ),
           )}
         </div>
