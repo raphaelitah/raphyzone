@@ -1,7 +1,8 @@
 name: Instagram redo
 
-# Every 5 minutes: if any post is marked 'redo' on the approval page, rewrite it
-# (for the week it belongs to) and then start the renderer, so the new version is
+# Every 5 minutes: once every post of a week has been reviewed (none left as draft)
+# and some are marked 'redo' on the approval page, rewrite those
+# (for the week they belong to) and then start the renderer, so the new version is
 # back as a draft within minutes instead of waiting for the Friday/Saturday runs.
 # The check is one cheap REST call; the writer and renderer only run when needed.
 on:
@@ -25,9 +26,10 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          rows=$(curl -fsS "$SUPABASE_URL/rest/v1/social_posts?select=week_start&status=eq.redo" \
+          rows=$(curl -fsS "$SUPABASE_URL/rest/v1/social_posts?select=week_start,status&status=in.(draft,redo)" \
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
-          weeks=$(echo "$rows" | jq -c '[.[].week_start] | unique')
+          # only weeks whose review is finished: at least one redo and no draft left
+          weeks=$(echo "$rows" | jq -c '[group_by(.week_start)[] | select(any(.status=="redo") and all(.status!="draft")) | .[0].week_start]')
           echo "weeks=$weeks" >> "$GITHUB_OUTPUT"
           if [ "$weeks" = "[]" ]; then echo "has=false" >> "$GITHUB_OUTPUT"; else echo "has=true" >> "$GITHUB_OUTPUT"; fi
           echo "Weeks with redo posts: $weeks"
