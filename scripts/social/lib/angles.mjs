@@ -47,7 +47,7 @@ const TRAVEL_JET = [
 const HUMOUR = [
   { id: 'scroll_loop', text: 'THE SEARCH THAT EATS THE PLAN. You scroll the evening before to plan tomorrow\'s session, and forty minutes later you have watched cooking videos and still have no plan.' },
   { id: 'dumbbell_staring', text: 'THE STARING CONTEST. Standing in front of the dumbbells, chest or legs, then both, then neither, until someone needs the bench.' },
-  { id: 'start_monday', text: 'I WILL START MONDAY. Every Monday a brand new plan that lasts until Wednesday.' },
+  { id: 'start_monday', text: 'THE "I WILL START MONDAY" PROMISE (you tell yourself this, but write it to "you"). Every Monday a brand new plan that lasts until Wednesday.' },
   { id: 'same_three', text: 'THE SAME THREE EXERCISES. Rearranging the same plan and calling it a new programme.' },
   { id: 'wish_someone_said', text: 'WISHING SOMEONE JUST SAID "DO THIS". Not a lecture, not a menu, just a sentence.' },
 ];

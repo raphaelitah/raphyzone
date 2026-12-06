@@ -427,10 +427,10 @@ SAMPLE = {
         "scenes": [
             {"seconds": 4, "on_screen_text": "You've been in the gym for ten minutes.", "visual": "plain", "footage_query": "man gym phone scrolling"},
             {"seconds": 4, "on_screen_text": "You haven't lifted anything yet.", "visual": "plain", "footage_query": "gym empty weights"},
-            {"seconds": 4, "on_screen_text": "Then something just told me what to do.", "visual": "plain", "footage_query": "man smiling phone gym"},
+            {"seconds": 4, "on_screen_text": "Then something just tells you what to do.", "visual": "plain", "footage_query": "man smiling phone gym"},
             {"seconds": 4, "on_screen_text": "Chelsea. 30 minutes. Pull-up bar, nothing else.", "visual": "workout"},
             {"seconds": 4, "on_screen_text": "EMOM: a new round every minute", "visual": "format"},
-            {"seconds": 4, "on_screen_text": "30 minutes. I didn't think once.", "visual": "plain", "footage_query": "workout finished smile"},
+            {"seconds": 4, "on_screen_text": "30 minutes. You didn't think once.", "visual": "plain", "footage_query": "workout finished smile"},
         ],
         "workout": {"workout_id": "e3c35bfeb3555ea6354b84d5", "name": "Chelsea", "minutes": 30, "difficulty": "intermediate", "format": "EMOM", "equipment": ["pull-up bar", "bodyweight"],
                     "blocks": [{"label": "A", "type": "superset", "rounds": 30, "items": ["Strict Pronated Pull-up × 5", "Push-Up × 10", "Air Squat × 15"]}]},

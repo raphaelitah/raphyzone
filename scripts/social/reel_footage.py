@@ -1,11 +1,36 @@
 """Stock footage from Pexels, else Pixabay (both free API keys; both licences allow commercial use, no attribution)."""
 import hashlib
 import os
+import re
 from pathlib import Path
 
 import requests
 
 from reel_audio import CACHE, UA, download
+
+
+_GENERIC = {"man", "woman", "person", "people", "guy", "girl", "young", "adult", "a", "the", "in", "at", "of", "on", "with", "and", "to"}
+
+
+def _words(text):
+    return {w for w in re.findall(r"[a-z]+", text.lower())}
+
+
+def _stem(w):
+    return w[:-1] if w.endswith("s") and len(w) > 3 else w
+
+
+def relevance(query, text):
+    """How many of the query's content words (not man/woman/the...) appear in `text` (tags / title). 0 = off topic."""
+    q = {_stem(w) for w in _words(query) - _GENERIC}
+    t = {_stem(w) for w in _words(text)}
+    return len(q & t)
+
+
+def relevant(query, text):
+    """Enough of the query's content words appear: all of them for 1-2 word queries, else at least 2."""
+    n = len({_stem(w) for w in _words(query) - _GENERIC})
+    return n > 0 and relevance(query, text) >= min(n, 2)
 
 
 def _pexels(query, min_seconds, seed, used):
@@ -21,7 +46,11 @@ def _pexels(query, min_seconds, seed, used):
     videos = [v for v in r.json().get("videos", []) if f"pexels{v['id']}" not in used and v.get("duration", 0) >= min(min_seconds, 6)]
     if not videos:
         return None
-    videos.sort(key=lambda v: hashlib.sha1(f"{seed}{v['id']}".encode()).hexdigest())
+    # the clip's url slug describes it ("man-using-phone-in-gym-123/"): drop clips that share no content word with the query
+    videos = [v for v in videos if relevant(query, v.get("url", "").rstrip("/").rsplit("/", 1)[-1].replace("-", " "))]
+    if not videos:
+        return None
+    videos.sort(key=lambda v: (-relevance(query, v["url"].rstrip("/").rsplit("/", 1)[-1].replace("-", " ")), hashlib.sha1(f"{seed}{v['id']}".encode()).hexdigest()))
     v = videos[0]
     files = [f for f in v["video_files"] if f.get("file_type") == "video/mp4" and (f.get("width") or 0) >= 720 and (f.get("height") or 0) > (f.get("width") or 0)]
     if not files:
@@ -50,10 +79,11 @@ def _pixabay(query, min_seconds, seed, used):
                 return v
         return None
 
-    hits = [h for h in r.json().get("hits", []) if f"pixabay{h['id']}" not in used and h.get("duration", 0) >= min(min_seconds, 6) and portrait_file(h)]
+    hits = [h for h in r.json().get("hits", []) if f"pixabay{h['id']}" not in used and h.get("duration", 0) >= min(min_seconds, 6) and portrait_file(h)
+            and relevant(query, h.get("tags", ""))]  # tags must share a content word with the query
     if not hits:
-        return None  # no portrait clip for this query: the next provider (Pexels portrait, then Unsplash) takes over
-    hits.sort(key=lambda h: hashlib.sha1(f"{seed}{h['id']}".encode()).hexdigest())
+        return None  # no relevant portrait clip: the next provider (Pexels portrait, then Unsplash) takes over
+    hits.sort(key=lambda h: (-relevance(query, h.get("tags", "")), hashlib.sha1(f"{seed}{h['id']}".encode()).hexdigest()))
     h = hits[0]
     used.add(f"pixabay{h['id']}")
     # Downloaded and cached, never hotlinked (Pixabay API terms).
