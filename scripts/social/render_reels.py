@@ -407,7 +407,7 @@ def render_reel(post, work, app_shot_fn):
     # the cover is the reel's own first frame (photo + hook caption), so every reel in the grid looks different;
     # the plain hook card is only a fallback if ffmpeg cannot extract the frame
     try:
-        run(["ffmpeg", "-y", "-v", "error", "-ss", "0.1", "-i", final, "-frames:v", "1", cover])
+        run([ffmpeg_exe(), "-y", "-v", "error", "-ss", "0.1", "-i", final, "-frames:v", "1", cover])
         if not cover.exists() or cover.stat().st_size == 0:
             raise RuntimeError("empty cover frame")
     except Exception as e:  # noqa: BLE001
