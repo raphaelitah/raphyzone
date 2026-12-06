@@ -12,7 +12,7 @@
 // Posts with status 'redo' are rewritten using the reviewer's note.
 import { getServiceClient, mondayOf, addDays, CTA } from './lib/env.mjs';
 import { generateJson } from './lib/llm.mjs';
-import { pickAngle, pickStyle } from './lib/angles.mjs';
+import { pickAngle, pickStyle, pickVoice } from './lib/angles.mjs';
 import { saturdayPlan, pickVaried, featurable, workoutSlide } from './lib/rotation.mjs';
 import { loadCatalog, matchWorkouts, pickWorkout, summarizeWorkout, isTrulyEquipmentFree, isGentle, GYM_SCENARIOS } from './lib/workouts.mjs';
 
@@ -112,7 +112,17 @@ function validatePost(kind, out, ctx = {}) {
   const isReel = kind.startsWith('reel');
   if (!out.hook || !out.caption) throw new Error('missing hook/caption');
   const spoken = [out.hook, out.caption, ...(out.scenes || []).map((x) => x.on_screen_text), ...(out.slides || []).flatMap((x) => [x.title, x.body]), out.app_scene?.headline].join(' ');
-  if (/\b(I|I'm|I've|I'll|I'd|me|my|mine)\b/.test(spoken.replace(/[’]/g, "'"))) throw new Error('first person used; write to "you"');
+  const FIRST = /\b(I|I'm|I've|I'll|I'd|me|my|mine|myself)\b/;
+  const SECOND = /\b(you|your|yours|yourself|you're|you've|you'll|you'd)\b/i;
+  const norm = (t) => String(t || '').replace(/[’]/g, "'");
+  if (ctx.voice === 'testimony') {
+    // First person all the way: no "you" anywhere, and the story must open and carry in first person.
+    if (SECOND.test(norm(spoken))) throw new Error('testimony reel must be first person only: no "you" / "your" anywhere');
+    const texts = (out.scenes || []).map((x) => norm(x.on_screen_text));
+    if (!FIRST.test(texts[0] || '')) throw new Error('testimony reel: the first scene must be in first person ("I")');
+    if (texts.filter((t) => FIRST.test(t)).length < 3) throw new Error('testimony reel: at least 3 scenes must use "I" / "me" / "my"');
+    if (/changed my life|life[- ]?changing|best app|lost \d|\bkg\b|\blbs?\b|since I (started|began|joined)|\b\d+ (weeks?|months?|years?)\b|\brated\b|\bstars?\b/i.test(norm(spoken))) throw new Error('testimony reel makes a result / review claim; tell the situation only');
+  } else if (FIRST.test(norm(spoken))) throw new Error('first person used; write to "you"');
   const everyText = [out.hook, out.caption, ...(out.scenes || []).map((x) => x.on_screen_text), ...(out.slides || []).flatMap((x) => [x.title, x.body]), out.app_scene?.headline].join(' ');
   if (/\b30[- ]?days?\b|free trial/i.test(everyText)) throw new Error('mentions a number of days / free trial; just say try it for free');
   if (!Array.isArray(out.hashtags) || out.hashtags.length < 5) throw new Error('too few hashtags');
@@ -258,6 +268,8 @@ async function main() {
   // most recent first; the angle of a post being redone counts as the freshest so it is not picked again
   const recentAngles = [...(existing || []).filter((p) => todo.some((t) => t.slot === p.slot)).map((p) => p.script?.angle_id), ...(recent || []).map((r) => r.script?.angle_id)].filter(Boolean);
   const recentStyles = [...(existing || []).filter((p) => todo.some((t) => t.slot === p.slot)).map((p) => p.script?.style_id), ...(recent || []).map((r) => r.script?.style_id)].filter(Boolean);
+  // reel voices, most recent first; this week's reels that are kept count too
+  const recentVoices = [...(existing || []).filter((p) => !todo.some((t) => t.slot === p.slot) && p.kind?.startsWith('reel')).map((p) => p.script?.voice_id || 'you'), ...(recent || []).filter((r) => r.script?.scenes).map((r) => r.script?.voice_id || 'you')];
   const recentHooks = (recent || []).map((r) => r.hook).filter(Boolean).slice(0, 14);
   const takenAngles = new Set((existing || []).filter((p) => !todo.some((t) => t.slot === p.slot)).map((p) => p.script?.angle_id).filter(Boolean));
   const used = new Set((existing || []).filter((p) => !todo.some((t) => t.slot === p.slot)).flatMap((p) => p.source_workout_ids));
@@ -270,15 +282,18 @@ async function main() {
     const angle = pickAngle(plan, recentAngles, takenAngles);
     if (angle) takenAngles.add(angle.id);
     const isReelPlan = plan.kind.startsWith('reel');
-    const style = isReelPlan ? pickStyle(recentStyles) : null;
+    const voice = pickVoice(plan, recentVoices);
+    if (isReelPlan) recentVoices.unshift(voice);
+    const style = isReelPlan ? pickStyle(recentStyles, voice) : null;
     if (style) recentStyles.unshift(style.id);
     const built = await buildPrompt({ plan: { ...plan, angle: angle?.text }, catalog, recentIds, used, perf, progression });
     built.workoutIds.forEach((id) => used.add(id));
     const hookNote = recentHooks.length ? `\nRecent hooks, for contrast only (do not reuse their images, structure or opening words):\n${recentHooks.map((h) => `- ${h}`).join('\n')}\nThe opening must be fresh and specific to the angle above.` : '';
     const styleNote = style ? `\nTelling style for this reel: ${style.text} Keep the scene order and every hard rule; only the voice and rhythm change.\nFootage: every plain scene's footage_query must name a different, concrete subject (a place, an object or a moment, e.g. "empty locker room", "hands chalk", "alarm clock dark", "city street morning", "suitcase hotel bed"), never repeat the same query twice in a reel, and avoid defaulting to "gym workout".` : '';
-    built.user += hookNote + styleNote;
+    const voiceNote = voice === 'testimony' ? `\nVOICE FOR THIS REEL: TESTIMONY. Tell it in first person, as someone speaking about their own moment ("I'm on a business trip. I wake up in a hotel room and I have no idea what to do."). First person ALL the way: every scene, the hook and the caption use "I", "me", "my"; never address the viewer as "you" anywhere (this replaces the "you" rule above, including for scene 1 of travel reels). It is text on screen with nobody on camera, so no name, no age, no job. It is a story about a situation, not a review: do not claim results, time spent using anything, ratings or that the app changed anything beyond the relief of being told what to do. The exact pitch line "Raphyzone removes the mental load." stays as is.` : '';
+    built.user += hookNote + styleNote + voiceNote;
     const note = cur?.redo_note ? `\nThe reviewer rejected the previous version${cur.hook ? ` ("${cur.hook}")` : ''}. Their note: ${cur.redo_note}. Write a clearly different take.` : '';
-    const out = await generateJson({ system: `${VOICE}\n\n${BRAND}\n\n${STORY}`, user: built.user + note, validate: (o) => validatePost(plan.kind, o, { minutes: built.script?.workout?.minutes }), log: logCall });
+    const out = await generateJson({ system: `${VOICE}\n\n${BRAND}\n\n${voice === 'testimony' ? STORY.replace(/^- Speak to the viewer as "you".*$/m, '- This is a first-person (testimony) reel: see the VOICE FOR THIS REEL note at the end of the brief. Keep one voice from the first scene to the caption.').replace('Address the viewer as "you".', 'Speak in first person.') : STORY}`, user: built.user + note, validate: (o) => validatePost(plan.kind, o, { minutes: built.script?.workout?.minutes, voice }), log: logCall });
     if (plan.kind === 'single_workout') out.slides = [workoutSlide(built.script.workout)];
     const { caption, hashtags } = finalize(out);
     const isReel = plan.kind.startsWith('reel');
@@ -291,7 +306,7 @@ async function main() {
       caption,
       hashtags,
       slides: isReel ? [] : out.slides,
-      script: isReel ? { ...built.script, scenes: out.scenes, app_scene: { ...out.app_scene, workout_id: built.workoutIds[0] }, music_mood: out.music_mood || 'upbeat', angle_id: angle?.id, style_id: style?.id } : angle ? { ...(built.script ?? {}), angle_id: angle.id } : built.script ?? null,
+      script: isReel ? { ...built.script, scenes: out.scenes, app_scene: { ...out.app_scene, workout_id: built.workoutIds[0] }, music_mood: out.music_mood || 'upbeat', angle_id: angle?.id, style_id: style?.id, voice_id: voice } : angle ? { ...(built.script ?? {}), angle_id: angle.id } : built.script ?? null,
       source_workout_ids: built.workoutIds,
       asset_urls: [],
       render_status: 'pending',

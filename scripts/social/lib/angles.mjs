@@ -63,11 +63,23 @@ export const STYLES = [
   { id: 'confession', text: 'a quiet admission in the second person ("Be honest with yourself.") that becomes relief.' },
 ];
 
-export function pickStyle(recent, rng = Math.random) {
+// "pov" addresses the viewer as "you", so it is not offered to first-person (testimony) reels.
+export function pickStyle(recent, voice = 'you', rng = Math.random) {
+  const pool = voice === 'testimony' ? STYLES.filter((a) => a.id !== 'pov') : STYLES;
   const age = (a) => { const i = recent.indexOf(a.id); return i === -1 ? Infinity : i; };
-  const best = Math.max(...STYLES.map(age));
-  const ties = STYLES.filter((a) => age(a) === best);
+  const best = Math.max(...pool.map(age));
+  const ties = pool.filter((a) => age(a) === best);
   return ties[Math.floor(rng() * ties.length)];
+}
+
+// Voice of a reel: the default speaks to the viewer ("you"); a testimony reel is told in first person
+// ("I"), all the way through. It is a way to vary the feed, used logically: reels only (a story told by
+// someone), at most one per week and never twice within the last three reels, and it stays a story about
+// the situation, never a review or a claim of results.
+// recent: voice ids of the latest reels, most recent first (this week's included).
+export function pickVoice(plan, recent) {
+  if (!plan.kind.startsWith('reel')) return 'you';
+  return recent.slice(0, 3).includes('testimony') ? 'you' : 'testimony';
 }
 
 function poolFor(plan) {
