@@ -1,14 +1,18 @@
 name: Instagram redo
 
-# Every 5 minutes: once every post of a week has been reviewed (none left as draft)
-# and some are marked 'redo' on the approval page, rewrite those
-# (for the week they belong to) and then start the renderer, so the new version is
-# back as a draft within minutes instead of waiting for the Friday/Saturday runs.
-# The check is one cheap REST call; the writer and renderer only run when needed.
+# Started from /admin-social (edge function startSocialRedo) once every post of a week
+# has been approved, killed or marked Redo, or by hand from the Actions tab. Rewrites
+# the Redo posts of that week, renders them, then emails when they are ready to review.
+# It never runs on a schedule. If the week still has drafts, or nothing is marked Redo,
+# the check job stops it (this also makes a double start harmless).
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      week_start:
+        description: 'Monday of the week (YYYY-MM-DD); blank = every fully reviewed week with Redo posts'
+        required: false
+
+concurrency: social-redo
 
 permissions:
   contents: read
@@ -25,11 +29,13 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          WEEK_IN: ${{ inputs.week_start }}
         run: |
           rows=$(curl -fsS "$SUPABASE_URL/rest/v1/social_posts?select=week_start,status&status=in.(draft,redo)" \
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
           # only weeks whose review is finished: at least one redo and no draft left
           weeks=$(echo "$rows" | jq -c '[group_by(.week_start)[] | select(any(.status=="redo") and all(.status!="draft")) | .[0].week_start]')
+          if [ -n "$WEEK_IN" ]; then weeks=$(echo "$weeks" | jq -c --arg w "$WEEK_IN" '[.[] | select(. == $w)]'); fi
           echo "weeks=$weeks" >> "$GITHUB_OUTPUT"
           if [ "$weeks" = "[]" ]; then echo "has=false" >> "$GITHUB_OUTPUT"; else echo "has=true" >> "$GITHUB_OUTPUT"; fi
           echo "Weeks with redo posts: $weeks"
@@ -65,13 +71,27 @@ jobs:
 
   render:
     needs: [check, write]
-    # if a slot fails to write it stays 'redo' and the next 5-minute run retries it
+    # if a slot fails to write it stays 'redo'; start the redo again from the page
     if: needs.write.result == 'success'
+    uses: ./.github/workflows/social-render.yml
+    secrets: inherit
+
+  notify:
+    needs: [check, write, render]
+    if: always() && needs.write.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      actions: write
+    timeout-minutes: 5
     steps:
-      - run: gh workflow run social-render.yml --repo "$GITHUB_REPOSITORY"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/social/notify-review.mjs --redo
         env:
-          GH_TOKEN: ${{ github.token }}
+          WEEKS: ${{ needs.check.outputs.weeks }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}

@@ -7,6 +7,14 @@ name: Instagram renderer
 on:
   schedule:
     - cron: '0 9 * * 6'
+  workflow_call:
+    inputs:
+      force:
+        type: boolean
+        default: false
+      sample_reel:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       force:

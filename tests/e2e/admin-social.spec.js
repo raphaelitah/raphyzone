@@ -19,6 +19,8 @@ test.describe('Admin Instagram queue', () => {
   });
 
   test('admin can approve, redo and kill drafts; unrendered posts cannot be approved', async ({ page }) => {
+    // finishing the review starts the redo workflow; never reach the real function from a test
+    await page.route('**/functions/v1/startSocialRedo', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
     const api = await adminApi();
     await api.from('social_posts').delete().eq('week_start', WEEK);
     const { error } = await api.from('social_posts').insert([
@@ -41,9 +43,15 @@ test.describe('Admin Instagram queue', () => {
       page.once('dialog', (d) => d.accept('shorter hook'));
       await page.getByTestId('social-post-3').getByRole('button', { name: 'Redo' }).click();
       await expect(page.getByTestId('social-post-3').getByText('Redo note: shorter hook')).toBeVisible();
+      // one draft left: the rewrite must not have started yet
+      await expect(page.getByTestId('review-counter')).toHaveText(/Reviewed 2 of 3/);
+      await expect(page.getByTestId('redo-status')).toHaveCount(0);
 
       await page.getByTestId('social-post-2').getByRole('button', { name: 'Kill' }).click();
       await expect(page.getByTestId('social-post-2').getByText('killed', { exact: true })).toBeVisible();
+      // last draft reviewed: counter completes and the rewrite starts
+      await expect(page.getByTestId('review-counter')).toHaveText(/Reviewed 3 of 3/);
+      await expect(page.getByTestId('redo-status')).toContainText('has started');
 
       const { data } = await api.from('social_posts').select('slot,status').eq('week_start', WEEK).order('slot');
       expect(data.map((r) => r.status)).toEqual(['approved', 'killed', 'redo']);

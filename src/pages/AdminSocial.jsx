@@ -26,7 +26,7 @@ const STATUS_STYLE = {
 
 const isVideo = (url) => /\.(mp4|mov)$/i.test(url);
 
-function PostCard({ post, onChange }) {
+function PostCard({ post, onChange, weekDone }) {
   const [caption, setCaption] = useState(post.caption || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -41,7 +41,7 @@ function PostCard({ post, onChange }) {
       .eq('id', post.id);
     setBusy(false);
     if (err) setError(err.message);
-    else onChange();
+    else onChange(patch);
   };
 
   const redo = () => {
@@ -115,7 +115,11 @@ function PostCard({ post, onChange }) {
         <p className="text-xs text-sky-700">Redo note: {post.redo_note}</p>
       )}
       {post.status === 'redo' && (
-        <p className="text-xs text-sky-700">Rewriting now. The new version should be back here as a draft within about 10 to 20 minutes; refresh to check.</p>
+        <p className="text-xs text-sky-700">
+          {weekDone
+            ? 'Rewriting now. The new version comes back here as a draft and you get an email when it is ready (about 10 to 20 minutes).'
+            : 'Queued. The rewrite starts once every post this week is approved, killed or marked Redo.'}
+        </p>
       )}
       {post.publish_error && <p className="text-xs text-rose-600">Publish error: {post.publish_error}</p>}
       {error && <p className="text-xs text-rose-600">{error}</p>}
@@ -147,6 +151,8 @@ export default function AdminSocial() {
   const [loading, setLoading] = useState(true);
   const [approvingAll, setApprovingAll] = useState(false);
   const [approveAllError, setApproveAllError] = useState(null);
+  const [redoMsg, setRedoMsg] = useState(null);
+  const [redoBusy, setRedoBusy] = useState(false);
 
   const load = useCallback(async (weekStart) => {
     let q = supabase.from('social_posts').select('*').order('week_start', { ascending: false }).order('slot');
@@ -169,7 +175,30 @@ export default function AdminSocial() {
     })();
   }, [user, navigate, load]);
 
-  const refresh = async (ws = week) => { if (ws) setPosts(await load(ws)); };
+  const refresh = async (ws = week) => {
+    if (!ws) return [];
+    const list = await load(ws);
+    setPosts(list);
+    return list;
+  };
+
+  const startRedo = async (ws = week) => {
+    setRedoBusy(true);
+    setRedoMsg(null);
+    const { error: err, data } = await supabase.functions.invoke('startSocialRedo', { body: { week_start: ws } });
+    setRedoBusy(false);
+    if (err || data?.error) {
+      let detail = data?.error || err?.message;
+      try { detail = (await err?.context?.json?.())?.error || detail; } catch { /* keep message */ }
+      setRedoMsg({ error: detail });
+    } else setRedoMsg({ ok: true });
+  };
+
+  // After a review click: once no draft is left and some post is Redo, the rewrite starts.
+  const afterChange = async (patch) => {
+    const list = await refresh();
+    if (patch?.status && list.length && !list.some((p) => p.status === 'draft') && list.some((p) => p.status === 'redo')) startRedo();
+  };
 
   const approvable = posts.filter((p) => p.status === 'draft' && p.render_status === 'rendered');
 
@@ -183,11 +212,14 @@ export default function AdminSocial() {
       .in('id', approvable.map((p) => p.id));
     setApprovingAll(false);
     if (err) setApproveAllError(err.message);
-    else refresh();
+    else afterChange({ status: 'approved' });
   };
 
   if (loading) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-4 border-muted border-t-brand rounded-full animate-spin" /></div>;
 
+  const reviewed = posts.filter((p) => p.status !== 'draft').length;
+  const weekDone = posts.length > 0 && reviewed === posts.length;
+  const redoCount = posts.filter((p) => p.status === 'redo').length;
   const counts = posts.reduce((acc, p) => ({ ...acc, [p.status]: (acc[p.status] || 0) + 1 }), {});
 
   return (
@@ -208,13 +240,32 @@ export default function AdminSocial() {
           <p className="text-sm text-muted-foreground mb-4">
             {Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(' · ')}
           </p>
+          <p className="text-sm font-medium mb-1" data-testid="review-counter">
+            Reviewed {reviewed} of {posts.length}
+            {weekDone && redoCount === 0 ? ' · all done' : ''}
+          </p>
+          {redoCount > 0 && !weekDone && (
+            <p className="text-xs text-muted-foreground mb-3">
+              The {redoCount} Redo post{redoCount === 1 ? '' : 's'} will be rewritten once all {posts.length} are approved, killed or marked Redo.
+            </p>
+          )}
+          {redoCount > 0 && weekDone && (
+            <div className="text-xs text-sky-700 mb-3" data-testid="redo-status">
+              {redoMsg?.error
+                ? <span className="text-rose-600">Could not start the rewrite: {redoMsg.error}</span>
+                : `The rewrite of ${redoCount} post${redoCount === 1 ? '' : 's'} has started. You will get an email when they are ready.`}{' '}
+              <button type="button" className="underline" disabled={redoBusy} onClick={() => startRedo()}>
+                {redoMsg?.error ? 'Try again' : 'Start again'}
+              </button>
+            </div>
+          )}
           <Button className="w-full mb-4" disabled={approvingAll || !approvable.length} onClick={approveAll}
             data-testid="approve-all">
             <Check className="h-4 w-4 mr-1" /> Approve All{approvable.length ? ` (${approvable.length})` : ''}
           </Button>
           {approveAllError && <p className="text-xs text-rose-600 mb-4">{approveAllError}</p>}
           <div className="space-y-4">
-            {posts.map((p) => <PostCard key={p.id + p.updated_date} post={p} onChange={() => refresh()} />)}
+            {posts.map((p) => <PostCard key={p.id + p.updated_date} post={p} weekDone={weekDone} onChange={afterChange} />)}
           </div>
         </>
       )}
