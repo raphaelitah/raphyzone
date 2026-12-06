@@ -37,23 +37,27 @@ def _pixabay(query, min_seconds, seed, used):
         return None
     r = requests.get(
         "https://pixabay.com/api/videos/",
-        params={"key": key, "q": query[:100], "video_type": "film", "safesearch": "true", "per_page": 20},
+        params={"key": key, "q": query[:100], "video_type": "film", "safesearch": "true", "per_page": 100},
         headers=UA, timeout=30,
     )
     r.raise_for_status()
-    hits = [h for h in r.json().get("hits", []) if f"pixabay{h['id']}" not in used and h.get("duration", 0) >= min(min_seconds, 6)]
-    if not hits:
+
+    def portrait_file(h):
+        # The API has no orientation filter: keep only clips whose own file is taller than wide (9:16-ish), biggest first.
+        for size in ("large", "medium", "small"):
+            v = h["videos"].get(size)
+            if v and v.get("url") and (v.get("width") or 0) >= 540 and (v.get("height") or 0) > (v.get("width") or 0) * 1.3:
+                return v
         return None
+
+    hits = [h for h in r.json().get("hits", []) if f"pixabay{h['id']}" not in used and h.get("duration", 0) >= min(min_seconds, 6) and portrait_file(h)]
+    if not hits:
+        return None  # no portrait clip for this query: the next provider (Pexels portrait, then Unsplash) takes over
     hits.sort(key=lambda h: hashlib.sha1(f"{seed}{h['id']}".encode()).hexdigest())
     h = hits[0]
-    # Pixabay clips are mostly landscape: the renderer centre-crops to 9:16, so prefer the biggest file.
-    for size in ("large", "medium", "small"):
-        v = h["videos"].get(size)
-        if v and v.get("url") and (v.get("height") or 0) >= 720:
-            used.add(f"pixabay{h['id']}")
-            # Downloaded and cached, never hotlinked (Pixabay API terms).
-            return download(v["url"], CACHE / "footage" / f"pixabay{h['id']}.mp4")
-    return None
+    used.add(f"pixabay{h['id']}")
+    # Downloaded and cached, never hotlinked (Pixabay API terms).
+    return download(portrait_file(h)["url"], CACHE / "footage" / f"pixabay{h['id']}.mp4")
 
 
 def find_clip(query, min_seconds, seed, used):
