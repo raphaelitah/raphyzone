@@ -11086,3 +11086,30 @@ Call log:
 - ✓ Did "Mobility Flow" — everything is good, no block transitions to check.
 
 ---
+## Run 2026-12-07T20:22:30.814Z
+
+**Result: 5 anomaly(ies) found.**
+
+### structure
+- ⚠️ W-FULLBODYDBARMS-1796558400000: 3 consecutive standalone single-exercise blocks all with rounds=3 — looks like it should be one 3-exercise circuit block instead of 3 separate straight-through mini-workouts (standalone blocks don't rotate; see src/lib/workoutStructure.js deriveBlockTimerConfig)
+
+### duration
+- ⚠️ WK-856baae8b85b49d8 "Rowing Bear Complex": declared 20 min but structure implies ~4 min — worth a human check
+- ✓ f3131dd89e502587b9068adb "Amanda": declared 33 min but structure implies ~1 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ✓ b48d0020f65891d07263104b "Donny": declared 20 min but structure implies ~1 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ✓ 97d540648f777c0ea47be2a0 "Flight Simulator": declared 10 min but structure implies ~1 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ✓ c5229541c61f0e7f551c852e "Bellzebub": declared 25 min but structure implies ~1 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ✓ 1c8c16b9079c7783e97ecdcf "Black Hole": declared 10 min but structure implies ~1 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ✓ f0245ca620296418081ad7a5 "Morrison": declared 30 min but structure implies ~2 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ✓ c914903226653fe382fc44d0 "Open 17.1": declared 20 min but structure implies ~9 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ✓ e91c0408a6b0baac8f979bdd "Open 21.1": declared 14 min but structure implies ~1 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ✓ f203215fc4cbfbe84eecba37 "Open 22.2": declared 10 min but structure implies ~1 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ✓ f6af81d1cd13bf51d1403c3a "Blackjack": declared 15 min but structure implies ~1 min (low confidence — no rounds or per-exercise reps/time/distance to go on) — worth a human check
+- ⚠️ W-FULLBODYDBARMS-1796558400000 "Full Body Dumbbell + Arms": declared 55 min but structure implies ~39 min — worth a human check
+
+### equipment
+- ⚠️ Plan for athlete d0415ac8-859f-4b74-9b12-3b9987294595 (week 2026-12-14): "Murph" includes "Strict Pronated Pull-up" which needs [Pull-up Bar] — not in the athlete's equipment (profile: custom)
+- ⚠️ Plan for athlete d0415ac8-859f-4b74-9b12-3b9987294595 (week 2026-12-07): "Shoulder day" includes "Banded Rear Delt Fly" which needs [Resistance Bands] — not in the athlete's equipment (profile: custom)
+- ✓ checked 8 plan-day workout assignments across 28 weekly plans
+
+---
