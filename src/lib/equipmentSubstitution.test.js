@@ -151,16 +151,20 @@ describe('equipmentTokensFor', () => {
 });
 
 // Minimal stand-in for the Supabase query builder: select().in().eq() chains
-// over in-memory tables and resolves to { data }.
+// over in-memory tables and resolves to { data }. Like PostgREST, a response
+// holds at most 1000 rows; .range(from, to) pages through them.
 function fakeSupabase(tables) {
   return {
     from(name) {
       let rows = tables[name] || [];
+      let window = [0, 999];
       const builder = {
         select() { return builder; },
         in(col, values) { rows = rows.filter((r) => values.includes(r[col])); return builder; },
         eq(col, value) { rows = rows.filter((r) => r[col] === value); return builder; },
-        then(resolve) { return Promise.resolve({ data: rows }).then(resolve); },
+        order() { return builder; },
+        range(from, to) { window = [from, Math.min(to, from + 999)]; return builder; },
+        then(resolve) { return Promise.resolve({ data: rows.slice(window[0], window[1] + 1) }).then(resolve); },
       };
       return builder;
     },
@@ -208,5 +212,26 @@ describe('plan filtering end to end', () => {
   it('is unchanged for a kettlebell owner and for full gym', async () => {
     expect(await eligible(profile(['Kettlebell']))).toEqual(['W_BOTTOMS_UP', 'W_MIXED', 'W_SWING']);
     expect(await eligible({ equipment_profile: 'full_gym' })).toEqual(['W_BOTTOMS_UP', 'W_CLEAN', 'W_MIXED', 'W_SWING']);
+  });
+});
+
+describe('computeEquipmentByWorkoutId with a catalog larger than one response page', () => {
+  it('still sees a pull-up bar exercise that falls past the first 1000 block_exercises rows', async () => {
+    const PULLUP = { exercise_code: 'EX_PULLUP', name: 'Strict Pronated Pull-up', equipment_tags: ['Pull-up Bar'] };
+    const AIR = { exercise_code: 'EX_AIR', name: 'Air Squat', equipment_tags: ['Bodyweight'] };
+    const filler = Array.from({ length: 1100 }, () => ({ block_id: 'B_FILL', exercise_id: 'EX_AIR', step_type: 'exercise' }));
+    const supabase = fakeSupabase({
+      workout_blocks: [
+        { block_id: 'B_FILL', workout_id: 'W_FILL' },
+        { block_id: 'B_MURPH', workout_id: 'W_MURPH' },
+      ],
+      block_exercises: [...filler, { block_id: 'B_MURPH', exercise_id: 'EX_PULLUP', step_type: 'exercise' }],
+      exercises: [PULLUP, AIR],
+    });
+    const byWorkout = await computeEquipmentByWorkoutId(supabase, ['W_FILL', 'W_MURPH']);
+    expect(byWorkout.get('W_MURPH')).toEqual(['Pull-up Bar']);
+    const workouts = [{ workout_id: 'W_FILL' }, { workout_id: 'W_MURPH' }];
+    const noBar = filterCatalogForSelection(workouts, profile(['Dumbbells']), [], true, byWorkout).map((w) => w.workout_id);
+    expect(noBar).not.toContain('W_MURPH');
   });
 });
