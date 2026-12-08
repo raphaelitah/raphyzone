@@ -297,7 +297,10 @@ async function main() {
     };
     for (const b of sorted) {
       const exCount = (exercisesByBlock.get(b.block_id) || []).length;
-      if ((b.block_type || '').toLowerCase() === 'standalone' && exCount === 1 && b.rounds > 1) {
+      // A block authored as strength_sets is straight-set training by definition
+      // (all sets of one lift, then the next) — never a mis-modeled circuit.
+      const isStraightSets = (b.workout_format || '').toLowerCase() === 'strength_sets';
+      if ((b.block_type || '').toLowerCase() === 'standalone' && exCount === 1 && b.rounds > 1 && !isStraightSets) {
         if (run.length && run[run.length - 1].rounds === b.rounds) run.push(b);
         else { flushRun(); run = [b]; }
       } else {
