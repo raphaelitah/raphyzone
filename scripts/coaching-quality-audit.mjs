@@ -297,7 +297,10 @@ async function main() {
     };
     for (const b of sorted) {
       const exCount = (exercisesByBlock.get(b.block_id) || []).length;
-      if ((b.block_type || '').toLowerCase() === 'standalone' && exCount === 1 && b.rounds > 1) {
+      // A block authored as strength_sets is straight-set training by definition
+      // (all sets of one lift, then the next) — never a mis-modeled circuit.
+      const isStraightSets = (b.workout_format || '').toLowerCase() === 'strength_sets';
+      if ((b.block_type || '').toLowerCase() === 'standalone' && exCount === 1 && b.rounds > 1 && !isStraightSets) {
         if (run.length && run[run.length - 1].rounds === b.rounds) run.push(b);
         else { flushRun(); run = [b]; }
       } else {
@@ -420,6 +423,13 @@ async function main() {
     const weekOverride = Array.isArray(plan.setup_equipment) && plan.setup_equipment.length ? plan.setup_equipment : null;
     const available = new Set((weekOverride || [...(profile.available_equipment || []), ...(profile.custom_equipment || [])]).map((e) => String(e).toLowerCase().trim()));
     if (available.has('adjustable dumbbells')) available.add('dumbbells');
+    // Legacy equipment vocabulary some athlete profiles still carry (lowercase
+    // generic names from before the current EQUIPMENT_GROUPS taxonomy) —
+    // treat them as their modern tag so they don't read as missing gear.
+    const LEGACY_EQUIPMENT_ALIASES = { bands: 'resistance bands', band: 'resistance bands', dumbbell: 'dumbbells', barbell: 'barbell' };
+    for (const [legacy, modern] of Object.entries(LEGACY_EQUIPMENT_ALIASES)) {
+      if (available.has(legacy)) available.add(modern);
+    }
     for (const day of plan.workouts || []) {
       if (!day.workout_id) continue;
       const workout = workoutById.get(day.workout_id);

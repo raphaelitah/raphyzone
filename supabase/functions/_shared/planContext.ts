@@ -171,6 +171,24 @@ export function shuffled<T>(list: T[], rng: () => number = Math.random): T[] {
   return out;
 }
 
+// PostgREST caps a single response at 1000 rows by default. block_exercises
+// (and the blocks / exercises lookups) can exceed that, and a truncated read
+// silently drops exercises from a workout's required-equipment list — e.g. a
+// workout's only Pull-up Bar exercise falling past row 1000 made it look
+// bodyweight-only and it got assigned to athletes without the bar. Page
+// through with .range() until a page comes back short.
+const PAGE_SIZE = 1000;
+async function fetchAllRows(build: () => any): Promise<any[]> {
+  const rows: any[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await build().range(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...(data || []));
+    if (!data || data.length < PAGE_SIZE) break;
+  }
+  return rows;
+}
+
 // workouts.equipment is a classification snapshot (written by classifyWorkoutCatalog),
 // not live data — it goes stale exactly like movement_pattern did (see
 // resolveWorkoutExercises.ts) whenever a workout's blocks/exercises are edited
@@ -187,20 +205,21 @@ export async function computeEquipmentByWorkoutId(supabase: any, workoutBusiness
   const result = new Map<string, string[]>();
   if (!workoutBusinessIds.length) return result;
 
-  const { data: blocks } = await supabase.from('workout_blocks').select('block_id, workout_id').in('workout_id', workoutBusinessIds);
+  const blocks = await fetchAllRows(() => supabase.from('workout_blocks').select('block_id, workout_id').in('workout_id', workoutBusinessIds).order('block_id'));
   const workoutIdByBlock = new Map<string, string>((blocks || []).map((b: any) => [b.block_id, b.workout_id]));
   const blockIds = [...workoutIdByBlock.keys()];
   if (!blockIds.length) return result;
 
-  const { data: beList } = await supabase
+  const beList = await fetchAllRows(() => supabase
     .from('block_exercises')
     .select('block_id, exercise_id, step_type')
     .in('block_id', blockIds)
-    .eq('step_type', 'exercise');
+    .eq('step_type', 'exercise')
+    .order('id'));
   const exerciseCodes = [...new Set((beList || []).map((be: any) => be.exercise_id).filter(Boolean))];
   if (!exerciseCodes.length) return result;
 
-  const { data: exercises } = await supabase.from('exercises').select('exercise_code, equipment_tags, dumbbell_substitutable, dumbbell_equivalent_code').in('exercise_code', exerciseCodes);
+  const exercises = await fetchAllRows(() => supabase.from('exercises').select('exercise_code, equipment_tags, dumbbell_substitutable, dumbbell_equivalent_code').in('exercise_code', exerciseCodes).order('exercise_code'));
   const exerciseByCode = new Map<string, any>((exercises || []).map((e: any) => [e.exercise_code, e]));
 
   // Dumbbell counterparts of mapped kettlebell exercises (see
