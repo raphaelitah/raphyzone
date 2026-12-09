@@ -406,6 +406,19 @@ Deno.serve(async (req: Request) => {
           ) {
             perImplement = perImplement * BARBELL_TOTAL_TO_DUMBBELL_PER_HAND;
           }
+          // The reverse: a barbell target calibrated against a dual-dumbbell press.
+          // perImplement is a per-hand dumbbell load here, so convert it back to the
+          // equivalent barbell total (inverse of BARBELL_TOTAL_TO_DUMBBELL_PER_HAND)
+          // rather than treating the per-hand number as the bar's total load.
+          if (
+            perImplement != null
+            && r.benchmark_pattern === 'horizontal_push'
+            && (r.implement_count ?? 1) === 1
+            && (r.equipment || '').toLowerCase().includes('barbell')
+            && DUAL_DUMBBELL_CALIBRATION_EXERCISES.has(calibrationByCalPattern['horizontal_push']?.exercise || '')
+          ) {
+            perImplement = perImplement / BARBELL_TOTAL_TO_DUMBBELL_PER_HAND;
+          }
           baseline = perImplement != null ? perImplement * (r.benchmark_ratio ?? 1) : null;
         } else {
           const calPattern = movementPatternToCalPattern[r.movement_pattern || ''];
