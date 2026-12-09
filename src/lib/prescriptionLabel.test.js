@@ -20,6 +20,11 @@ describe('formatStepPrescription', () => {
       .toBe('1 mile');
   });
 
+  it('labels bare calorie targets as cals, not reps', () => {
+    expect(formatStepPrescription(be({ prescription_type: 'cal', prescription_value: '60' }), [{ target_reps: 60 }]))
+      .toBe('60 cals');
+  });
+
   it('keeps the original formatting when the set number matches', () => {
     expect(formatStepPrescription(be({ prescription_type: 'distance', prescription_value: '1,000m' }), [{ target_reps: 1000 }]))
       .toBe('1,000m');

@@ -11,6 +11,7 @@ const NUMBER_PREFIX = /^(\d[\d,]*(?:\.\d+)?)\s*(.*)$/;
 function bareNumberUnit(n, prescriptionType) {
   if (prescriptionType === 'distance') return n >= 50 ? 'm' : 'km';
   if (prescriptionType === 'time') return 's';
+  if (prescriptionType === 'cal' || prescriptionType === 'cals') return ' cals';
   return null;
 }
 
